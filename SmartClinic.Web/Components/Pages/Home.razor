@@ -1,0 +1,396 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@using SmartClinic.Shared.DTOs
+@inject HttpClient Http
+
+<PageTitle>Smart Clinic - AI Symptom Triage</PageTitle>
+
+<div class="container-fluid max-w-1140 py-3" style="max-width: 100%;" dir="@(isUrdu ? "rtl" : "ltr")">
+
+    <!-- Executive Hero Banner -->
+    <div class="hero-banner mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div style="max-width: 720px;">
+                <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill mb-3">
+                    @(isUrdu ? "✨ اے آئی کلینیکل اسسٹنٹ" : "✨ AI-Powered Clinical Triage")
+                </span>
+                <h1 class="fw-bold mb-2 fs-2">
+                    @(isUrdu ? "اسمارٹ کلینک — فوری طبی تشخیص و ڈاکٹر رہنمائی" : "Smart Clinical Triage & Specialist Referral")
+                </h1>
+                <p class="mb-0 opacity-90">
+                    @(isUrdu
+                        ? "اپنی علامات آسان اردو یا انگریزی میں لکھیں۔ ہمارا اے آئی سسٹم فوری جائزہ لے کر آپ کو بہترین ماہر ڈاکٹر سے جوڑے گا۔"
+                        : "Describe your symptoms in plain English or Urdu. Our clinical AI assesses urgency, suggests safe care tips, and connects you with the right specialist.")
+                </p>
+            </div>
+
+            <!-- Glassmorphic Pill Language Switcher -->
+            <div class="lang-switch d-inline-flex">
+                <button type="button" class="@(isUrdu ? "inactive-lang" : "active-lang")" @onclick="() => isUrdu = false">
+                    English
+                </button>
+                <button type="button" class="@(isUrdu ? "active-lang" : "inactive-lang")" @onclick="() => isUrdu = true">
+                    اردو
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-Step Horizontal Progress Bar -->
+    <div class="row g-3 mb-4 text-center">
+        <div class="col-md-4">
+            <div class="step-box @(triageResult == null ? "step-active" : "step-done")">
+                @(isUrdu ? "۱۔ علامات درج کریں" : "1. Describe Symptoms")
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="step-box @(triageResult != null && string.IsNullOrEmpty(bookingSuccessMessage) ? "step-active" : (!string.IsNullOrEmpty(bookingSuccessMessage) ? "step-done" : ""))">
+                @(isUrdu ? "۲۔ اے آئی طبی جائزہ" : "2. AI Clinical Analysis")
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="step-box @(!string.IsNullOrEmpty(bookingSuccessMessage) ? "step-active" : "")">
+                @(isUrdu ? "۳۔ ماہر ڈاکٹر اپائنٹمنٹ" : "3. Book Specialist")
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Symptom Input Card -->
+    <div class="pro-card p-4 p-md-5 mb-4">
+        <label class="form-label fw-bold fs-4 mb-1 text-dark">
+            @(isUrdu ? "آج آپ کی طبیعت کیسی ہے؟" : "How are you feeling today?")
+        </label>
+        <p class="text-muted small mb-3">
+            @(isUrdu
+                ? "اپنی تکلیف، بخار، درد یا علامات کی تفصیل نیچے لکھیں:"
+                : "Include details such as duration, severity, or specific discomfort:")
+        </p>
+
+        <textarea class="form-control symptom-input mb-4"
+                  rows="3"
+                  @bind="symptomsInput"
+                  placeholder="@(isUrdu ? "مثال: پچھلے دو دن سے گلے میں شدید درد، نگلنے میں دشواری اور ہلکا بخار ہے..." : "e.g., Severe throat pain, difficulty swallowing, and mild fever for 2 days...")"></textarea>
+
+        <!-- Sample Symptom Pills -->
+        <div class="d-flex flex-wrap gap-2 mb-4 align-items-center">
+            <span class="text-muted small fw-bold me-1">
+                @(isUrdu ? "فوری مثال منتخب کریں:" : "Try a sample case:")
+            </span>
+            <button type="button" class="btn btn-outline-primary sample-pill"
+                    @onclick='() => SetDemoPrompt("Severe throat pain, difficulty swallowing, and mild fever for 2 days", "پچھلے دو دن سے گلے میں شدید درد، نگلنے میں دشواری اور ہلکا بخار ہے")'>
+                🗣️ @(isUrdu ? "گلے کا درد (ENT)" : "Throat & Fever (ENT)")
+            </button>
+            <button type="button" class="btn btn-outline-danger sample-pill"
+                    @onclick='() => SetDemoPrompt("Sharp chest tightness, sweating, and shortness of breath", "سینے میں شدید جکڑن، پسینہ آنا اور سانس لینے میں دشواری")'>
+                ❤️ @(isUrdu ? "سینے کا درد (ایمرجنسی)" : "Chest Pain (Emergency)")
+            </button>
+            <button type="button" class="btn btn-outline-success sample-pill"
+                    @onclick='() => SetDemoPrompt("Itchy red skin rash on my arms after using new detergent", "نیا صابن استعمال کرنے کے بعد بازوؤں پر سرخ دانے اور شدید خارش")'>
+                🩹 @(isUrdu ? "جلد کی الرجی (Dermatology)" : "Skin Rash (Dermatology)")
+            </button>
+            <button type="button" class="btn btn-outline-secondary sample-pill"
+                    @onclick='() => SetDemoPrompt("Severe throbbing headache on one side with dizziness and sensitivity to light", "سر کے ایک حصے میں شدید درد، چکر آنا اور روشنی سے الجھن")'>
+                🧠 @(isUrdu ? "شدید سر درد (Neurology)" : "Migraine & Dizziness")
+            </button>
+        </div>
+
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <button class="btn btn-analyze" @onclick="AnalyzeSymptoms" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                    <span>@(isUrdu ? "تجزیہ جاری ہے..." : "Analyzing Symptoms...")</span>
+                }
+                else
+                {
+                    <span>@(isUrdu ? "🔍 علامات کا جائزہ لیں" : "🔍 Analyze Symptoms")</span>
+                }
+            </button>
+
+            @if (!string.IsNullOrWhiteSpace(symptomsInput) || triageResult != null)
+            {
+                <button class="btn btn-outline-secondary px-4 py-2 fw-semibold" style="border-radius: 12px;" @onclick="ResetForm">
+                    @(isUrdu ? "صاف کریں" : "Reset")
+                </button>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger mt-4 mb-0 rounded-3">@errorMessage</div>
+        }
+    </div>
+
+    <!-- AI Triage Results & Specialist Matching -->
+    @if (triageResult != null)
+    {
+        @if (triageResult.AiAnalysis.UrgencyLevel.Equals("Emergency", StringComparison.OrdinalIgnoreCase))
+        {
+            <div class="alert alert-danger border-0 shadow-sm mb-4 p-4" style="border-radius: 18px; background: #fef2f2; border-left: 6px solid #dc2626 !important;" role="alert">
+                <h4 class="alert-heading fw-bold text-danger mb-2">
+                    @(isUrdu ? "🚨 ہنگامی طبی انتباہ (EMERGENCY RED-FLAG)" : "🚨 EMERGENCY RED-FLAG ALERT")
+                </h4>
+                <p class="mb-0 text-dark">
+                    @(isUrdu
+                        ? "آپ کی علامات کسی سنگین یا جان لیوا کیفیت کی نشاندہی کر سکتی ہیں۔ براہِ کرم عام اپائنٹمنٹ کا انتظار کرنے کے بجائے فوری طور پر ایمرجنسی سروسز کو کال کریں یا قریبی اسپتال کے ایمرجنسی وارڈ جائیں۔"
+                        : "Your symptoms indicate a potentially life-threatening condition. Please call emergency services or visit the nearest Emergency Room immediately rather than waiting for a standard outpatient appointment.")
+                </p>
+            </div>
+        }
+
+        <div class="row g-4">
+            <!-- Left Column: AI Clinical Brief -->
+            <div class="col-lg-6">
+                <div class="pro-card h-100 overflow-hidden">
+                    <div class="p-4 text-white d-flex justify-content-between align-items-center"
+                         style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
+                        <span class="fw-bold fs-5">@(isUrdu ? "🩺 اے آئی ابتدائی طبی رپورٹ" : "🩺 AI Clinical Triage Brief")</span>
+                        <span class="badge rounded-pill @GetUrgencyBadgeClass(triageResult.AiAnalysis.UrgencyLevel) px-3 py-2">
+                            @(isUrdu ? $"نوعیت: {TranslateUrgency(triageResult.AiAnalysis.UrgencyLevel)}" : $"Urgency: {triageResult.AiAnalysis.UrgencyLevel}")
+                        </span>
+                    </div>
+
+                    <div class="p-4">
+                        <div class="p-3 rounded-4 mb-4" style="background: #f0fdfa; border: 1px solid #99f6e4;">
+                            <small class="text-uppercase fw-bold text-secondary d-block mb-1">
+                                @(isUrdu ? "تجویز کردہ شعبہ" : "Recommended Department")
+                            </small>
+                            <span class="fs-4 fw-bold" style="color: #0f766e;">
+                                @(isUrdu
+                                    ? $"{TranslateSpecialization(triageResult.AiAnalysis.RecommendedSpecialization)} ({triageResult.AiAnalysis.RecommendedSpecialization})"
+                                    : triageResult.AiAnalysis.RecommendedSpecialization)
+                            </span>
+                        </div>
+
+                        <h6 class="fw-bold text-dark mb-2">
+                            @(isUrdu ? "ممکنہ طبی وجوہات (ابتدائی)" : "Possible Conditions (Preliminary)")
+                        </h6>
+                        <ul class="mb-4">
+                            @if (isUrdu && triageResult.AiAnalysis.PossibleConditionsUrdu.Count > 0)
+                            {
+                                @foreach (var cond in triageResult.AiAnalysis.PossibleConditionsUrdu)
+                                {
+                                    <li class="mb-1 fw-medium">@cond</li>
+                                }
+                            }
+                            else
+                            {
+                                @foreach (var cond in triageResult.AiAnalysis.PossibleConditions)
+                                {
+                                    <li class="mb-1 fw-medium">@cond</li>
+                                }
+                            }
+                        </ul>
+
+                        <h6 class="fw-bold text-dark mb-2">
+                            @(isUrdu ? "محفوظ گھریلو احتیاطی تدابیر" : "Safe Home-Care Guidance")
+                        </h6>
+                        <ul class="mb-4">
+                            @if (isUrdu && triageResult.AiAnalysis.GeneralRemediesUrdu.Count > 0)
+                            {
+                                @foreach (var remedy in triageResult.AiAnalysis.GeneralRemediesUrdu)
+                                {
+                                    <li class="mb-1">@remedy</li>
+                                }
+                            }
+                            else
+                            {
+                                @foreach (var remedy in triageResult.AiAnalysis.GeneralRemedies)
+                                {
+                                    <li class="mb-1">@remedy</li>
+                                }
+                            }
+                        </ul>
+
+                        <div class="p-3 rounded-3 small text-muted" style="background: #f8fafc; border: 1px dashed #cbd5e1;">
+                            @(isUrdu
+                                ? "⚠️ نوٹ: یہ اے آئی جائزہ صرف ابتدائی رہنمائی کے لیے ہے، حتمی تشخیص اور دوا صرف مستند ڈاکٹر ہی تجویز کرے گا۔"
+                                : "⚠️ Disclaimer: This AI triage brief is for preliminary guidance only. Final diagnosis and prescription require a licensed physician.")
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Matching Specialists -->
+            <div class="col-lg-6">
+                <div class="pro-card h-100 overflow-hidden">
+                    <div class="p-4 text-white fw-bold fs-5"
+                         style="background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);">
+                        @(isUrdu
+                            ? $"👨‍⚕️ دستیاب ماہر ڈاکٹرز ({triageResult.RecommendedDoctors.Count})"
+                            : $"👨‍⚕️ Available Clinic Specialists ({triageResult.RecommendedDoctors.Count})")
+                    </div>
+
+                    <div class="p-4">
+                        @if (!string.IsNullOrEmpty(bookingSuccessMessage))
+                        {
+                            <div class="alert alert-success border-0 shadow-sm rounded-3 fw-semibold mb-4">
+                                @bookingSuccessMessage
+                            </div>
+                        }
+
+                        @if (triageResult.RecommendedDoctors.Count == 0)
+                        {
+                            <p class="text-muted">
+                                @(isUrdu ? "اس شعبے کے لیے فی الحال کوئی ڈاکٹر دستیاب نہیں ہے۔" : "No active specialists currently listed for this department.")
+                            </p>
+                        }
+                        else
+                        {
+                            @foreach (var doc in triageResult.RecommendedDoctors)
+                            {
+                                <div class="doc-item mb-3">
+                                    <div class="d-flex justify-content-between align-items-center gap-3">
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="doc-avatar">
+                                                @GetInitials(doc.DoctorName)
+                                            </div>
+                                            <div>
+                                                <h5 class="mb-1 fw-bold text-dark">@doc.DoctorName</h5>
+                                                <span class="badge rounded-pill bg-info-subtle text-dark border border-info-subtle mb-2">
+                                                    @(isUrdu ? TranslateSpecialization(doc.SpecializationName) : doc.SpecializationName)
+                                                </span>
+                                                <div class="small text-muted">
+                                                    📅 @doc.AvailableDays &nbsp;|&nbsp; ⏰ @doc.TimeSlot
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <button class="btn btn-analyze py-2 px-4" @onclick="() => BookDoctor(doc.DoctorId)">
+                                            @(isUrdu ? "بک کریں" : "Book Slot")
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool isUrdu = false;
+    private string symptomsInput = string.Empty;
+    private bool isLoading = false;
+    private string? errorMessage;
+    private string? bookingSuccessMessage;
+    private TriageResultDto? triageResult;
+
+    private void SetDemoPrompt(string enText, string urText)
+    {
+        symptomsInput = isUrdu ? urText : enText;
+    }
+
+    private void ResetForm()
+    {
+        symptomsInput = string.Empty;
+        triageResult = null;
+        errorMessage = null;
+        bookingSuccessMessage = null;
+    }
+
+    private string GetInitials(string name)
+    {
+        var clean = name.Replace("Dr.", "").Trim();
+        var parts = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        return parts.Length == 1 ? parts[0][0].ToString().ToUpper() : "DR";
+    }
+
+    private async Task AnalyzeSymptoms()
+    {
+        if (string.IsNullOrWhiteSpace(symptomsInput))
+        {
+            errorMessage = isUrdu ? "براہِ کرم جائزہ لینے سے پہلے اپنی علامات درج کریں۔" : "Please enter your symptoms before analyzing.";
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+        bookingSuccessMessage = null;
+
+        try
+        {
+            var request = new TriageRequestDto
+            {
+                PatientId = 1,
+                Symptoms = symptomsInput,
+                Language = isUrdu ? "ur" : "en"
+            };
+            var response = await Http.PostAsJsonAsync("api/triage/analyze", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                triageResult = await response.Content.ReadFromJsonAsync<TriageResultDto>();
+            }
+            else
+            {
+                errorMessage = $"API Error: {response.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Could not reach SmartClinic API. Details: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task BookDoctor(int doctorId)
+    {
+        if (triageResult == null) return;
+
+        try
+        {
+            var dto = new BookAppointmentDto
+            {
+                PatientId = 1,
+                DoctorId = doctorId,
+                AssessmentId = triageResult.AssessmentId,
+                AppointmentDate = DateTime.Now.AddDays(1)
+            };
+
+            var response = await Http.PostAsJsonAsync("api/clinic/appointments", dto);
+            if (response.IsSuccessStatusCode)
+            {
+                bookingSuccessMessage = isUrdu
+                    ? "✅ آپ کی اپائنٹمنٹ بک ہو گئی ہے! آپ کی اے آئی رپورٹ ڈاکٹر کے ڈیش بورڈ پر بھیج دی گئی ہے۔"
+                    : "✅ Appointment booked! Your AI triage report has been attached to the Doctor's Dashboard.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Booking failed: {ex.Message}";
+        }
+    }
+
+    private string GetUrgencyBadgeClass(string urgency) => urgency.ToLower() switch
+    {
+        "emergency" => "bg-danger",
+        "high" => "bg-warning text-dark",
+        "moderate" => "bg-info text-dark",
+        _ => "bg-success"
+    };
+
+    private string TranslateUrgency(string urgency) => urgency.ToLower() switch
+    {
+        "emergency" => "انتہائی ہنگامی",
+        "high" => "زیادہ",
+        "moderate" => "درمیانی",
+        _ => "معمولی"
+    };
+
+    private string TranslateSpecialization(string spec) => spec switch
+    {
+        "General Physician" => "جنرل فزیشن",
+        "Cardiologist" => "ماہرِ امراضِ قلب",
+        "ENT Specialist" => "ماہرِ ناک، کان و گلا",
+        "Dermatologist" => "ماہرِ امراضِ جلد",
+        "Neurologist" => "ماہرِ امراضِ اعصاب",
+        _ => spec
+    };
+}

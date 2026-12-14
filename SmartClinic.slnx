@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SmartClinic.Api/SmartClinic.Api.csproj" />
+  <Project Path="SmartClinic.Shared/SmartClinic.Shared.csproj" />
+  <Project Path="SmartClinic.Web/SmartClinic.Web.csproj" />
+</Solution>

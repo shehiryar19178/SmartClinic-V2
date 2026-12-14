@@ -1,0 +1,172 @@
+﻿@page "/doctor-dashboard"
+@rendermode InteractiveServer
+@using SmartClinic.Shared.Models
+@inject HttpClient Http
+
+<PageTitle>Doctor Pre-Consultation Dashboard</PageTitle>
+
+<div class="container-fluid py-3" style="max-width: 100%;" dir="@(isUrdu ? "rtl" : "ltr")">
+
+    <!-- Executive Header -->
+    <div class="hero-banner mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill mb-2">
+                    @(isUrdu ? "👨‍⚕️ کلینیکل آڈٹ پینل" : "👨‍⚕️ Clinical Audit & Queue")
+                </span>
+                <h1 class="fw-bold mb-1 fs-2">
+                    @(isUrdu ? "ڈاکٹر پری کنسلٹیشن ڈیش بورڈ" : "Doctor Pre-Consultation Dashboard")
+                </h1>
+                <p class="mb-0 opacity-90">
+                    @(isUrdu
+                        ? "مریضوں کی بک کی گئی اپائنٹمنٹس، اے آئی رپورٹ دیکھیں اور تشخیص کی درستگی کی تصدیق کریں۔"
+                        : "Review incoming patient appointments, inspect AI triage briefs, and validate diagnostic accuracy.")
+                </p>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <div class="lang-switch d-inline-flex">
+                    <button type="button" class="@(isUrdu ? "inactive-lang" : "active-lang")" @onclick="() => isUrdu = false">English</button>
+                    <button type="button" class="@(isUrdu ? "active-lang" : "inactive-lang")" @onclick="() => isUrdu = true">اردو</button>
+                </div>
+                <button class="btn btn-light fw-bold px-3 py-2 rounded-pill shadow-sm" @onclick="LoadAppointments">
+                    @(isUrdu ? "🔄 ریفریش" : "🔄 Refresh")
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="alert alert-success border-0 shadow-sm rounded-4 fw-semibold">@statusMessage</div>
+    }
+
+    @if (appointments == null)
+    {
+        <div class="pro-card p-5 text-center text-muted">
+            <div class="spinner-border text-primary mb-2"></div>
+            <div>@(isUrdu ? "مریضوں کا ڈیٹا لوڈ ہو رہا ہے..." : "Loading patient queue...")</div>
+        </div>
+    }
+    else if (appointments.Count == 0)
+    {
+        <div class="pro-card p-5 text-center">
+            <div class="fs-1 mb-2">📭</div>
+            <h5 class="fw-bold text-dark">@(isUrdu ? "کوئی اپائنٹمنٹ موجود نہیں" : "No Appointments Yet")</h5>
+            <p class="text-muted mb-0">
+                @(isUrdu
+                    ? "ابھی تک کوئی اپائنٹمنٹ بک نہیں ہوئی۔ پہلے مریض پورٹل سے علامات درج کر کے ڈاکٹر بک کریں۔"
+                    : "Go to the Patient Triage Portal to submit symptoms and book a specialist.")
+            </p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var appt in appointments)
+            {
+                <div class="col-12">
+                    <div class="pro-card overflow-hidden">
+                        <div class="px-4 py-3 d-flex flex-wrap justify-content-between align-items-center bg-light border-bottom">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="badge bg-dark rounded-pill px-3 py-2">
+                                    @(isUrdu ? $"اپائنٹمنٹ #{appt.AppointmentId}" : $"Appointment #{appt.AppointmentId}")
+                                </span>
+                                <span class="fw-bold text-dark">@(appt.Patient?.FullName ?? "Patient #1")</span>
+                                <span class="text-muted">→</span>
+                                <span class="fw-bold" style="color: #0f766e;">@(appt.Doctor?.User?.FullName ?? "Specialist")</span>
+                                <span class="badge bg-info-subtle text-dark border">@appt.Doctor?.Specialization?.Name</span>
+                            </div>
+
+                            <span class="badge rounded-pill @(appt.Status == "Completed" ? "bg-success" : "bg-primary") px-3 py-2">
+                                @(isUrdu ? (appt.Status == "Completed" ? "مکمل شدہ" : "طے شدہ") : appt.Status)
+                            </span>
+                        </div>
+
+                        <div class="p-4">
+                            @if (appt.SymptomAssessment != null)
+                            {
+                                <div class="row align-items-center">
+                                    <div class="col-md-8">
+                                        <p class="mb-2">
+                                            <strong class="text-secondary">@(isUrdu ? "بیان کردہ علامات:" : "Reported Symptoms:")</strong>
+                                            <span class="text-dark fw-medium">@appt.SymptomAssessment.SymptomsInput</span>
+                                        </p>
+                                        <p class="mb-2">
+                                            <strong class="text-secondary">@(isUrdu ? "اے آئی ممکنہ بیماریاں:" : "AI Possible Conditions:")</strong>
+                                            <span>@appt.SymptomAssessment.PossibleConditions</span>
+                                        </p>
+                                        <p class="mb-0">
+                                            <strong class="text-secondary">@(isUrdu ? "نوعیت (Urgency):" : "AI Urgency Level:")</strong>
+                                            <span class="badge rounded-pill bg-warning text-dark px-3">@appt.SymptomAssessment.UrgencyLevel</span>
+                                        </p>
+                                    </div>
+
+                                    <div class="col-md-4 border-start ps-md-4 mt-3 mt-md-0">
+                                        <small class="text-muted fw-bold d-block mb-2">
+                                            @(isUrdu ? "ڈاکٹر کی تصدیق (AI Audit):" : "Human-in-the-Loop Clinical Audit:")
+                                        </small>
+                                        @if (appt.SymptomAssessment.IsDoctorVerifiedAccurate == null)
+                                        {
+                                            <div class="d-flex flex-wrap gap-2">
+                                                <button class="btn btn-success fw-bold rounded-3 px-3" @onclick="() => VerifyAi(appt.SymptomAssessment.AssessmentId, true)">
+                                                    @(isUrdu ? "✔ درست تشخیص" : "✔ AI Accurate")
+                                                </button>
+                                                <button class="btn btn-outline-danger fw-bold rounded-3 px-3" @onclick="() => VerifyAi(appt.SymptomAssessment.AssessmentId, false)">
+                                                    @(isUrdu ? "✖ نظرثانی درکار" : "✖ Needs Review")
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge rounded-pill @(appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "bg-success" : "bg-danger") px-3 py-2">
+                                                @(isUrdu
+                                                    ? (appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "✔ تصدیق شدہ: درست" : "✖ نظرثانی درکار")
+                                                    : (appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "✔ Verified: Accurate" : "✖ Needs Review"))
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private bool isUrdu = false;
+    private List<Appointment>? appointments;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAppointments();
+    }
+
+    private async Task LoadAppointments()
+    {
+        try
+        {
+            appointments = await Http.GetFromJsonAsync<List<Appointment>>("api/clinic/appointments");
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Unable to load appointments: {ex.Message}";
+        }
+    }
+
+    private async Task VerifyAi(int assessmentId, bool isAccurate)
+    {
+        var response = await Http.PostAsync($"api/clinic/verify-assessment/{assessmentId}?isAccurate={isAccurate}", null);
+        if (response.IsSuccessStatusCode)
+        {
+            statusMessage = isUrdu
+                ? $"✅ اپائنٹمنٹ #{assessmentId} کی طبی تصدیق محفوظ کر لی گئی ہے!"
+                : $"✅ Assessment #{assessmentId} clinical audit saved!";
+            await LoadAppointments();
+        }
+    }
+}
