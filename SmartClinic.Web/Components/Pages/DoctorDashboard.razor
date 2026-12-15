@@ -1,9 +1,10 @@
 ﻿@page "/doctor-dashboard"
 @rendermode InteractiveServer
 @using SmartClinic.Shared.Models
+@using SmartClinic.Shared.DTOs
 @inject HttpClient Http
 
-<PageTitle>Doctor Pre-Consultation Dashboard</PageTitle>
+<PageTitle>Doctor Pre-Consultation Portal</PageTitle>
 
 <div class="container-fluid py-3" style="max-width: 100%;" dir="@(isUrdu ? "rtl" : "ltr")">
 
@@ -12,15 +13,15 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill mb-2">
-                    @(isUrdu ? "👨‍⚕️ کلینیکل آڈٹ پینل" : "👨‍⚕️ Clinical Audit & Queue")
+                    @(isUrdu ? "👨‍⚕️ کلینیکل آڈٹ پینل (16 اسپیشلسٹس)" : "👨‍⚕️ Specialist Portal & Clinical Audit")
                 </span>
                 <h1 class="fw-bold mb-1 fs-2">
-                    @(isUrdu ? "ڈاکٹر پری کنسلٹیشن ڈیش بورڈ" : "Doctor Pre-Consultation Dashboard")
+                    @(isUrdu ? "ڈاکٹر پری کنسلٹیشن پورٹل" : "Doctor Pre-Consultation Portal")
                 </h1>
                 <p class="mb-0 opacity-90">
                     @(isUrdu
-                        ? "مریضوں کی بک کی گئی اپائنٹمنٹس، اے آئی رپورٹ دیکھیں اور تشخیص کی درستگی کی تصدیق کریں۔"
-                        : "Review incoming patient appointments, inspect AI triage briefs, and validate diagnostic accuracy.")
+                        ? "اپنا پروفائل منتخب کریں، مریضوں کی اپائنٹمنٹس اور اے آئی رپورٹ دیکھیں اور تشخیص کی تصدیق کریں۔"
+                        : "Select a specialist profile or view all clinic queues, inspect AI triage briefs, and validate diagnostic accuracy.")
                 </p>
             </div>
 
@@ -29,18 +30,92 @@
                     <button type="button" class="@(isUrdu ? "inactive-lang" : "active-lang")" @onclick="() => isUrdu = false">English</button>
                     <button type="button" class="@(isUrdu ? "active-lang" : "inactive-lang")" @onclick="() => isUrdu = true">اردو</button>
                 </div>
-                <button class="btn btn-light fw-bold px-3 py-2 rounded-pill shadow-sm" @onclick="LoadAppointments">
+                <button class="btn btn-light fw-bold px-3 py-2 rounded-pill shadow-sm" @onclick="LoadDashboardData">
                     @(isUrdu ? "🔄 ریفریش" : "🔄 Refresh")
                 </button>
             </div>
         </div>
     </div>
 
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-4 fw-semibold">
+            ⚠️ @errorMessage
+        </div>
+    }
+
     @if (!string.IsNullOrEmpty(statusMessage))
     {
         <div class="alert alert-success border-0 shadow-sm rounded-4 fw-semibold">@statusMessage</div>
     }
 
+    <!-- Active Doctor Portal Switcher & Directory (16 Specialists from DISEASE_SPECIALTIES) -->
+    <div class="pro-card p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div>
+                <h5 class="fw-bold mb-0 text-dark">
+                    @(isUrdu ? "🩺 کلینک اسپیشلسٹس ڈائریکٹری (16 ڈاکٹرز)" : "🩺 Clinic Specialists Directory (16 Disease-Mapped Doctors)")
+                </h5>
+                <small class="text-muted">
+                    @(isUrdu ? "کسی بھی ڈاکٹر پر کلک کر کے صرف ان کے مریضوں کی قطار دیکھیں" : "Click any doctor card to filter the portal to that specialist's patient queue")
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <select class="form-select form-select-sm rounded-pill fw-semibold" style="min-width: 260px;" @bind="selectedDoctorId">
+                    <option value="0">@(isUrdu ? "تمام ڈاکٹرز (All 16 Specialists)" : "All Specialists (Clinic-Wide View)")</option>
+                    @if (doctors != null)
+                    {
+                        @foreach (var doc in doctors)
+                        {
+                            <option value="@doc.DoctorId">@doc.DoctorName — @doc.SpecializationName</option>
+                        }
+                    }
+                </select>
+                <span class="badge bg-primary-subtle text-primary border rounded-pill px-3 py-2">
+                    @(doctors?.Count ?? 0) @(isUrdu ? "ڈاکٹرز" : "Doctors")
+                </span>
+            </div>
+        </div>
+
+        @if (doctors == null)
+        {
+            <div class="text-muted small">Loading specialists...</div>
+        }
+        else if (doctors.Count == 0)
+        {
+            <div class="text-muted small">No doctors found in database.</div>
+        }
+        else
+        {
+            <div class="row g-2">
+                @foreach (var doc in doctors)
+                {
+                    var isSelected = selectedDoctorId == doc.DoctorId;
+                    <div class="col-sm-6 col-md-4 col-lg-3">
+                        <div class="border rounded-4 p-3 h-100 @(isSelected ? "border-primary bg-primary-subtle shadow-sm" : "bg-light")"
+                             style="cursor: pointer; transition: 0.2s;"
+                             @onclick="() => ToggleDoctorFilter(doc.DoctorId)">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div class="fw-bold text-dark small">@doc.DoctorName</div>
+                                @if (isSelected)
+                                {
+                                    <span class="badge bg-primary rounded-pill">Active</span>
+                                }
+                            </div>
+                            <div class="badge bg-info-subtle text-dark border my-1 text-wrap text-start">
+                                @doc.SpecializationName
+                            </div>
+                            <div class="text-muted" style="font-size: 0.78rem;">
+                                📅 @doc.AvailableDays • ⏰ @doc.TimeSlot
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Patient Appointments Queue -->
     @if (appointments == null)
     {
         <div class="pro-card p-5 text-center text-muted">
@@ -48,22 +123,22 @@
             <div>@(isUrdu ? "مریضوں کا ڈیٹا لوڈ ہو رہا ہے..." : "Loading patient queue...")</div>
         </div>
     }
-    else if (appointments.Count == 0)
+    else if (!FilteredAppointments.Any())
     {
         <div class="pro-card p-5 text-center">
             <div class="fs-1 mb-2">📭</div>
-            <h5 class="fw-bold text-dark">@(isUrdu ? "کوئی اپائنٹمنٹ موجود نہیں" : "No Appointments Yet")</h5>
+            <h5 class="fw-bold text-dark">@(isUrdu ? "کوئی اپائنٹمنٹ موجود نہیں" : "No Appointments in This Queue")</h5>
             <p class="text-muted mb-0">
                 @(isUrdu
-                    ? "ابھی تک کوئی اپائنٹمنٹ بک نہیں ہوئی۔ پہلے مریض پورٹل سے علامات درج کر کے ڈاکٹر بک کریں۔"
-                    : "Go to the Patient Triage Portal to submit symptoms and book a specialist.")
+                    ? "اس اسپیشلسٹ کے لیے ابھی کوئی اپائنٹمنٹ بک نہیں ہوئی۔ مریض پورٹل سے علامات درج کر کے ڈاکٹر بک کریں۔"
+                    : "No bookings for the selected specialist yet. Submit symptoms in the Patient Triage Portal to book an appointment.")
             </p>
         </div>
     }
     else
     {
         <div class="row g-4">
-            @foreach (var appt in appointments)
+            @foreach (var appt in FilteredAppointments)
             {
                 <div class="col-12">
                     <div class="pro-card overflow-hidden">
@@ -139,22 +214,41 @@
 @code {
     private bool isUrdu = false;
     private List<Appointment>? appointments;
+    private List<DoctorSummaryDto>? doctors;
+    private int selectedDoctorId = 0;
     private string? statusMessage;
+    private string? errorMessage;
+
+    private IEnumerable<Appointment> FilteredAppointments =>
+        appointments == null
+            ? Enumerable.Empty<Appointment>()
+            : selectedDoctorId == 0
+                ? appointments
+                : appointments.Where(a => a.DoctorId == selectedDoctorId);
+
+    private void ToggleDoctorFilter(int doctorId)
+    {
+        selectedDoctorId = selectedDoctorId == doctorId ? 0 : doctorId;
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadAppointments();
+        await LoadDashboardData();
     }
 
-    private async Task LoadAppointments()
+    private async Task LoadDashboardData()
     {
+        errorMessage = null;
         try
         {
-            appointments = await Http.GetFromJsonAsync<List<Appointment>>("api/clinic/appointments");
+            doctors = await Http.GetFromJsonAsync<List<DoctorSummaryDto>>("api/clinic/doctors") ?? new();
+            appointments = await Http.GetFromJsonAsync<List<Appointment>>("api/clinic/appointments") ?? new();
         }
         catch (Exception ex)
         {
-            statusMessage = $"Unable to load appointments: {ex.Message}";
+            doctors ??= new();
+            appointments ??= new();
+            errorMessage = $"API Connection Error (Make sure SmartClinic.Api is running): {ex.Message}";
         }
     }
 
@@ -166,7 +260,7 @@
             statusMessage = isUrdu
                 ? $"✅ اپائنٹمنٹ #{assessmentId} کی طبی تصدیق محفوظ کر لی گئی ہے!"
                 : $"✅ Assessment #{assessmentId} clinical audit saved!";
-            await LoadAppointments();
+            await LoadDashboardData();
         }
     }
 }

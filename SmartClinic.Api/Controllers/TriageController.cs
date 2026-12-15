@@ -44,10 +44,18 @@ public class TriageController : ControllerBase
         _db.SymptomAssessments.Add(assessment);
         await _db.SaveChangesAsync();
 
+        var targetSpecs = aiResult.RecommendedSpecialization
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToLower())
+            .ToList();
+
         var doctors = await _db.Doctors
             .Include(d => d.User)
             .Include(d => d.Specialization)
-            .Where(d => d.IsActive && d.Specialization!.Name.ToLower() == aiResult.RecommendedSpecialization.ToLower())
+            .Where(d => d.IsActive && (
+                targetSpecs.Contains(d.Specialization!.Name.ToLower()) ||
+                d.Specialization!.Name.ToLower() == aiResult.RecommendedSpecialization.ToLower()
+            ))
             .Select(d => new DoctorSummaryDto
             {
                 DoctorId = d.DoctorId,
