@@ -1,4 +1,10 @@
-﻿<div class="top-row ps-3 navbar navbar-dark" style="background: #0f172a; height: 62px; border-bottom: 1px solid #1e293b;">
+﻿@rendermode InteractiveServer
+@using SmartClinic.Web.Services
+@inject AuthSessionService AuthSession
+@inject NavigationManager Nav
+@implements IDisposable
+
+<div class="top-row ps-3 navbar navbar-dark" style="background: #0f172a; height: 62px; border-bottom: 1px solid #1e293b;">
     <div class="container-fluid">
         <a class="navbar-brand fw-bold d-flex align-items-center gap-2 text-white text-decoration-none" href="">
             <span style="background: linear-gradient(135deg, #14b8a6, #0284c7); padding: 5px 10px; border-radius: 10px;">🏥</span>
@@ -8,16 +14,63 @@
 </div>
 
 <div class="nav-scrollable" style="background: linear-gradient(180deg, #0f172a 0%, #115e59 100%); min-height: calc(100vh - 62px);">
-    <nav class="flex-column pt-3">
-        <div class="nav-item px-3 mb-2">
-            <NavLink class="nav-link rounded-3 px-3 py-2 d-flex align-items-center gap-2 text-decoration-none" href="" Match="NavLinkMatch.All">
-                <span>🩺</span> <span>Patient Triage Portal</span>
-            </NavLink>
+    <nav class="flex-column pt-3 d-flex justify-content-between" style="min-height: calc(100vh - 80px);">
+        <div>
+            <div class="nav-item px-3 mb-2">
+                <NavLink class="nav-link rounded-3 px-3 py-2 d-flex align-items-center gap-2 text-decoration-none" href="" Match="NavLinkMatch.All">
+                    <span>🩺</span> <span>Patient Triage Portal</span>
+                </NavLink>
+            </div>
+            @if (AuthSession.IsDoctor)
+            {
+                <div class="nav-item px-3 mb-2">
+                    <NavLink class="nav-link rounded-3 px-3 py-2 d-flex align-items-center gap-2 text-decoration-none" href="doctor-dashboard">
+                        <span>📋</span> <span>Doctor Dashboard</span>
+                    </NavLink>
+                </div>
+            }
         </div>
-        <div class="nav-item px-3 mb-2">
-            <NavLink class="nav-link rounded-3 px-3 py-2 d-flex align-items-center gap-2 text-decoration-none" href="doctor-dashboard">
-                <span>📋</span> <span>Doctor Dashboard</span>
-            </NavLink>
+
+        <div class="px-3 pb-3">
+            @if (AuthSession.IsAuthenticated && AuthSession.CurrentUser != null)
+            {
+                <div class="p-3 rounded-3 mb-2 text-white" style="background: rgba(255,255,255,0.08);">
+                    <div class="fw-semibold small text-truncate">@AuthSession.CurrentUser.FullName</div>
+                    <div class="small" style="color: #5eead4;">@AuthSession.CurrentUser.Role</div>
+                </div>
+                <button class="btn btn-outline-light btn-sm w-100 rounded-pill" @onclick="Logout">
+                    Sign Out
+                </button>
+            }
+            else
+            {
+                <div class="d-grid gap-2">
+                    <NavLink class="btn btn-sm text-white fw-semibold rounded-pill" style="background-color: #0d9488;" href="login">
+                        Sign In
+                    </NavLink>
+                    <NavLink class="btn btn-outline-light btn-sm rounded-pill" href="register">
+                        Create Account
+                    </NavLink>
+                </div>
+            }
         </div>
     </nav>
 </div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        AuthSession.OnChange += StateHasChanged;
+    }
+
+    private void Logout()
+    {
+        AuthSession.Logout();
+        Nav.NavigateTo("/login");
+    }
+
+    public void Dispose()
+    {
+        AuthSession.OnChange -= StateHasChanged;
+    }
+}

@@ -1,266 +1,428 @@
 ﻿@page "/doctor-dashboard"
 @rendermode InteractiveServer
+@using System.Text.Json
 @using SmartClinic.Shared.Models
 @using SmartClinic.Shared.DTOs
 @inject HttpClient Http
 
 <PageTitle>Doctor Pre-Consultation Portal</PageTitle>
 
-<div class="container-fluid py-3" style="max-width: 100%;" dir="@(isUrdu ? "rtl" : "ltr")">
+<div class="container-fluid py-3" style="max-width: 100%;">
 
     <!-- Executive Header -->
     <div class="hero-banner mb-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill mb-2">
-                    @(isUrdu ? "👨‍⚕️ کلینیکل آڈٹ پینل (16 اسپیشلسٹس)" : "👨‍⚕️ Specialist Portal & Clinical Audit")
+                    Specialist Portal & Clinical Audit
                 </span>
                 <h1 class="fw-bold mb-1 fs-2">
-                    @(isUrdu ? "ڈاکٹر پری کنسلٹیشن پورٹل" : "Doctor Pre-Consultation Portal")
+                    Doctor Pre-Consultation Portal
                 </h1>
-                <p class="mb-0 opacity-90">
-                    @(isUrdu
-                        ? "اپنا پروفائل منتخب کریں، مریضوں کی اپائنٹمنٹس اور اے آئی رپورٹ دیکھیں اور تشخیص کی تصدیق کریں۔"
-                        : "Select a specialist profile or view all clinic queues, inspect AI triage briefs, and validate diagnostic accuracy.")
+                <p class="mb-0 opacity-75">
+                    Human-in-the-Loop (HITL) clinical verification & AI triage accuracy analytics
                 </p>
             </div>
-
-            <div class="d-flex align-items-center gap-2">
-                <div class="lang-switch d-inline-flex">
-                    <button type="button" class="@(isUrdu ? "inactive-lang" : "active-lang")" @onclick="() => isUrdu = false">English</button>
-                    <button type="button" class="@(isUrdu ? "active-lang" : "inactive-lang")" @onclick="() => isUrdu = true">اردو</button>
-                </div>
-                <button class="btn btn-light fw-bold px-3 py-2 rounded-pill shadow-sm" @onclick="LoadDashboardData">
-                    @(isUrdu ? "🔄 ریفریش" : "🔄 Refresh")
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-outline-light fw-semibold rounded-pill px-3"
+                   href="http://localhost:5019/api/clinic/audit-export?onlyFlagged=true"
+                   target="_blank">
+                    Export Flagged (CSV)
+                </a>
+                <a class="btn btn-outline-light fw-semibold rounded-pill px-3"
+                   href="http://localhost:5019/api/clinic/audit-export"
+                   target="_blank">
+                    Export All Audited (CSV)
+                </a>
+                <button class="btn btn-light fw-semibold rounded-pill px-4" @onclick="LoadDashboardAsync">
+                    Refresh Data
                 </button>
             </div>
         </div>
     </div>
 
-    @if (!string.IsNullOrEmpty(errorMessage))
+    <!-- Top KPI Analytics Strip -->
+    @if (analytics != null)
     {
-        <div class="alert alert-danger border-0 shadow-sm rounded-4 fw-semibold">
-            ⚠️ @errorMessage
-        </div>
-    }
-
-    @if (!string.IsNullOrEmpty(statusMessage))
-    {
-        <div class="alert alert-success border-0 shadow-sm rounded-4 fw-semibold">@statusMessage</div>
-    }
-
-    <!-- Active Doctor Portal Switcher & Directory (16 Specialists from DISEASE_SPECIALTIES) -->
-    <div class="pro-card p-4 mb-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-            <div>
-                <h5 class="fw-bold mb-0 text-dark">
-                    @(isUrdu ? "🩺 کلینک اسپیشلسٹس ڈائریکٹری (16 ڈاکٹرز)" : "🩺 Clinic Specialists Directory (16 Disease-Mapped Doctors)")
-                </h5>
-                <small class="text-muted">
-                    @(isUrdu ? "کسی بھی ڈاکٹر پر کلک کر کے صرف ان کے مریضوں کی قطار دیکھیں" : "Click any doctor card to filter the portal to that specialist's patient queue")
-                </small>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-                <select class="form-select form-select-sm rounded-pill fw-semibold" style="min-width: 260px;" @bind="selectedDoctorId">
-                    <option value="0">@(isUrdu ? "تمام ڈاکٹرز (All 16 Specialists)" : "All Specialists (Clinic-Wide View)")</option>
-                    @if (doctors != null)
-                    {
-                        @foreach (var doc in doctors)
-                        {
-                            <option value="@doc.DoctorId">@doc.DoctorName — @doc.SpecializationName</option>
-                        }
-                    }
-                </select>
-                <span class="badge bg-primary-subtle text-primary border rounded-pill px-3 py-2">
-                    @(doctors?.Count ?? 0) @(isUrdu ? "ڈاکٹرز" : "Doctors")
-                </span>
-            </div>
-        </div>
-
-        @if (doctors == null)
-        {
-            <div class="text-muted small">Loading specialists...</div>
-        }
-        else if (doctors.Count == 0)
-        {
-            <div class="text-muted small">No doctors found in database.</div>
-        }
-        else
-        {
-            <div class="row g-2">
-                @foreach (var doc in doctors)
-                {
-                    var isSelected = selectedDoctorId == doc.DoctorId;
-                    <div class="col-sm-6 col-md-4 col-lg-3">
-                        <div class="border rounded-4 p-3 h-100 @(isSelected ? "border-primary bg-primary-subtle shadow-sm" : "bg-light")"
-                             style="cursor: pointer; transition: 0.2s;"
-                             @onclick="() => ToggleDoctorFilter(doc.DoctorId)">
-                            <div class="d-flex justify-content-between align-items-start">
-                                <div class="fw-bold text-dark small">@doc.DoctorName</div>
-                                @if (isSelected)
-                                {
-                                    <span class="badge bg-primary rounded-pill">Active</span>
-                                }
-                            </div>
-                            <div class="badge bg-info-subtle text-dark border my-1 text-wrap text-start">
-                                @doc.SpecializationName
-                            </div>
-                            <div class="text-muted" style="font-size: 0.78rem;">
-                                📅 @doc.AvailableDays • ⏰ @doc.TimeSlot
-                            </div>
-                        </div>
+        <div class="row g-3 mb-4">
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 rounded-4" style="border-top: 4px solid #0d9488 !important;">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold mb-1">Total Audited</div>
+                        <div class="fs-2 fw-bold text-dark">@analytics.AuditedCount</div>
+                        <div class="small text-muted">of @analytics.TotalAssessments total assessments</div>
                     </div>
-                }
+                </div>
             </div>
-        }
-    </div>
-
-    <!-- Patient Appointments Queue -->
-    @if (appointments == null)
-    {
-        <div class="pro-card p-5 text-center text-muted">
-            <div class="spinner-border text-primary mb-2"></div>
-            <div>@(isUrdu ? "مریضوں کا ڈیٹا لوڈ ہو رہا ہے..." : "Loading patient queue...")</div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 rounded-4" style="border-top: 4px solid #10b981 !important;">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold mb-1">AI Diagnostic Accuracy</div>
+                        <div class="fs-2 fw-bold text-success">@analytics.AccuracyPercent%</div>
+                        <div class="progress mt-2" style="height: 6px;">
+                            <div class="progress-bar bg-success" style="width: @(analytics.AccuracyPercent)%"></div>
+                        </div>
+                        <div class="small text-muted mt-1">@analytics.AccurateCount / @analytics.AuditedCount verified accurate</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 rounded-4" style="border-top: 4px solid #ef4444 !important;">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold mb-1">Needs Review / Misrouted</div>
+                        <div class="fs-2 fw-bold text-danger">@analytics.NeedsReviewCount</div>
+                        <div class="small text-muted">Flagged discrepancies</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 rounded-4" style="border-top: 4px solid #3b82f6 !important;">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold mb-1">Avg Review Time</div>
+                        <div class="fs-2 fw-bold text-primary">@FormatMinutes(analytics.AvgReviewMinutes)</div>
+                        <div class="small text-muted">Pre-consultation to audit</div>
+                    </div>
+                </div>
+            </div>
         </div>
     }
-    else if (!FilteredAppointments.Any())
+
+    @if (isLoading)
     {
-        <div class="pro-card p-5 text-center">
-            <div class="fs-1 mb-2">📭</div>
-            <h5 class="fw-bold text-dark">@(isUrdu ? "کوئی اپائنٹمنٹ موجود نہیں" : "No Appointments in This Queue")</h5>
-            <p class="text-muted mb-0">
-                @(isUrdu
-                    ? "اس اسپیشلسٹ کے لیے ابھی کوئی اپائنٹمنٹ بک نہیں ہوئی۔ مریض پورٹل سے علامات درج کر کے ڈاکٹر بک کریں۔"
-                    : "No bookings for the selected specialist yet. Submit symptoms in the Patient Triage Portal to book an appointment.")
-            </p>
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Loading appointments and audit analytics...</p>
         </div>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <div class="alert alert-danger rounded-4">@loadError</div>
+    }
+    else if (appointments.Count == 0)
+    {
+        <div class="alert alert-info rounded-4">No appointments booked yet.</div>
     }
     else
     {
-        <div class="row g-4">
-            @foreach (var appt in FilteredAppointments)
-            {
-                <div class="col-12">
-                    <div class="pro-card overflow-hidden">
-                        <div class="px-4 py-3 d-flex flex-wrap justify-content-between align-items-center bg-light border-bottom">
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <span class="badge bg-dark rounded-pill px-3 py-2">
-                                    @(isUrdu ? $"اپائنٹمنٹ #{appt.AppointmentId}" : $"Appointment #{appt.AppointmentId}")
-                                </span>
-                                <span class="fw-bold text-dark">@(appt.Patient?.FullName ?? "Patient #1")</span>
-                                <span class="text-muted">→</span>
-                                <span class="fw-bold" style="color: #0f766e;">@(appt.Doctor?.User?.FullName ?? "Specialist")</span>
-                                <span class="badge bg-info-subtle text-dark border">@appt.Doctor?.Specialization?.Name</span>
+        @foreach (var appt in appointments)
+        {
+            var assessment = appt.SymptomAssessment;
+            var assessmentId = assessment?.AssessmentId ?? 0;
+            var conditions = ParseConditions(assessment?.PossibleConditions);
+            var draft = GetOrCreateDraft(assessment);
+            var isEditing = editingIds.Contains(assessmentId) || assessment?.IsDoctorVerifiedAccurate == null;
+
+            <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
+                <!-- Card Header -->
+                <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="badge bg-dark rounded-pill px-3 py-2">Appointment #@appt.AppointmentId</span>
+                        <span class="fw-bold text-dark">@(appt.Patient?.FullName ?? "Patient")</span>
+                        <span class="text-muted">→</span>
+                        <span class="fw-semibold text-teal" style="color: #0d9488;">@(appt.Doctor?.User?.FullName ?? "Doctor")</span>
+                        <span class="badge bg-light text-dark border rounded-pill">@(appt.Doctor?.Specialization?.Name ?? "General")</span>
+                        <span class="badge bg-light text-secondary border rounded-pill">@appt.AppointmentDate.ToString("ddd, MMM d, yyyy")</span>
+                    </div>
+                    <span class="badge rounded-pill px-3 py-2 @(appt.Status == "Completed" ? "bg-success" : "bg-primary")">
+                        @appt.Status
+                    </span>
+                </div>
+
+                <!-- Card Body -->
+                <div class="card-body p-4">
+                    <div class="row g-4">
+                        <!-- Left: Patient & AI Brief -->
+                        <div class="col-lg-6">
+                            <div class="mb-3">
+                                <div class="text-muted small fw-semibold mb-1">Reported Symptoms</div>
+                                <div class="text-dark fw-medium">@(assessment?.SymptomsInput ?? "N/A")</div>
                             </div>
 
-                            <span class="badge rounded-pill @(appt.Status == "Completed" ? "bg-success" : "bg-primary") px-3 py-2">
-                                @(isUrdu ? (appt.Status == "Completed" ? "مکمل شدہ" : "طے شدہ") : appt.Status)
-                            </span>
-                        </div>
-
-                        <div class="p-4">
-                            @if (appt.SymptomAssessment != null)
-                            {
-                                <div class="row align-items-center">
-                                    <div class="col-md-8">
-                                        <p class="mb-2">
-                                            <strong class="text-secondary">@(isUrdu ? "بیان کردہ علامات:" : "Reported Symptoms:")</strong>
-                                            <span class="text-dark fw-medium">@appt.SymptomAssessment.SymptomsInput</span>
-                                        </p>
-                                        <p class="mb-2">
-                                            <strong class="text-secondary">@(isUrdu ? "اے آئی ممکنہ بیماریاں:" : "AI Possible Conditions:")</strong>
-                                            <span>@appt.SymptomAssessment.PossibleConditions</span>
-                                        </p>
-                                        <p class="mb-0">
-                                            <strong class="text-secondary">@(isUrdu ? "نوعیت (Urgency):" : "AI Urgency Level:")</strong>
-                                            <span class="badge rounded-pill bg-warning text-dark px-3">@appt.SymptomAssessment.UrgencyLevel</span>
-                                        </p>
-                                    </div>
-
-                                    <div class="col-md-4 border-start ps-md-4 mt-3 mt-md-0">
-                                        <small class="text-muted fw-bold d-block mb-2">
-                                            @(isUrdu ? "ڈاکٹر کی تصدیق (AI Audit):" : "Human-in-the-Loop Clinical Audit:")
-                                        </small>
-                                        @if (appt.SymptomAssessment.IsDoctorVerifiedAccurate == null)
+                            <div class="mb-3">
+                                <div class="text-muted small fw-semibold mb-2">AI Possible Conditions</div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if (conditions.Count > 0)
+                                    {
+                                        @foreach (var cond in conditions)
                                         {
-                                            <div class="d-flex flex-wrap gap-2">
-                                                <button class="btn btn-success fw-bold rounded-3 px-3" @onclick="() => VerifyAi(appt.SymptomAssessment.AssessmentId, true)">
-                                                    @(isUrdu ? "✔ درست تشخیص" : "✔ AI Accurate")
-                                                </button>
-                                                <button class="btn btn-outline-danger fw-bold rounded-3 px-3" @onclick="() => VerifyAi(appt.SymptomAssessment.AssessmentId, false)">
-                                                    @(isUrdu ? "✖ نظرثانی درکار" : "✖ Needs Review")
-                                                </button>
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge rounded-pill @(appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "bg-success" : "bg-danger") px-3 py-2">
-                                                @(isUrdu
-                                                    ? (appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "✔ تصدیق شدہ: درست" : "✖ نظرثانی درکار")
-                                                    : (appt.SymptomAssessment.IsDoctorVerifiedAccurate == true ? "✔ Verified: Accurate" : "✖ Needs Review"))
+                                            <span class="badge rounded-pill px-3 py-2 fw-medium"
+                                                  style="background-color: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4;">
+                                                @cond
                                             </span>
                                         }
-                                    </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">None listed</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-sm-5">
+                                    <div class="text-muted small fw-semibold mb-1">AI Urgency Level</div>
+                                    <span class="badge rounded-pill px-3 py-2 @GetUrgencyBadgeClass(assessment?.UrgencyLevel)">
+                                        @(assessment?.UrgencyLevel ?? "Low")
+                                    </span>
+                                </div>
+                                <div class="col-sm-7">
+                                    <div class="text-muted small fw-semibold mb-1">AI Recommended Specialization</div>
+                                    <span class="badge bg-light text-dark border rounded-pill px-3 py-2">
+                                        @(assessment?.RecommendedSpecialization ?? "N/A")
+                                    </span>
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(assessment?.GeneralRemedies))
+                            {
+                                <div>
+                                    <div class="text-muted small fw-semibold mb-1">Clinical Remedies Provided</div>
+                                    <div class="small text-secondary">@assessment.GeneralRemedies</div>
                                 </div>
                             }
                         </div>
+
+                        <!-- Right: Human-in-the-Loop Clinical Audit Panel -->
+                        <div class="col-lg-6">
+                            <div class="p-3 rounded-4 h-100" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h6 class="fw-bold mb-0 text-dark">Human-in-the-Loop Clinical Audit</h6>
+                                    @if (assessment?.IsDoctorVerifiedAccurate != null && !isEditing)
+                                    {
+                                        <span class="badge rounded-pill px-3 py-2 @(assessment.IsDoctorVerifiedAccurate == true ? "bg-success" : "bg-danger")">
+                                            @(assessment.IsDoctorVerifiedAccurate == true ? "Verified: Accurate" : "Needs Review")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-white text-secondary border rounded-pill px-2 py-1">Active Review</span>
+                                    }
+                                </div>
+
+                                @if (!isEditing && assessment != null)
+                                {
+                                    <!-- Summary View -->
+                                    <div class="small mb-2">
+                                        <span class="text-muted fw-semibold">Final Diagnosis:</span>
+                                        <span class="text-dark ms-1">@(string.IsNullOrWhiteSpace(assessment.DoctorFinalDiagnosis) ? "Not recorded" : assessment.DoctorFinalDiagnosis)</span>
+                                    </div>
+                                    <div class="small mb-2">
+                                        <span class="text-muted fw-semibold">Feedback Reason:</span>
+                                        @if (!string.IsNullOrWhiteSpace(assessment.FeedbackReason))
+                                        {
+                                            <span class="badge bg-white text-dark border rounded-pill ms-1">@assessment.FeedbackReason</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted ms-1">None</span>
+                                        }
+                                    </div>
+                                    <div class="small mb-3">
+                                        <span class="text-muted fw-semibold">Clinical Notes:</span>
+                                        <div class="text-dark mt-1">@(string.IsNullOrWhiteSpace(assessment.DoctorNotes) ? "No notes added." : assessment.DoctorNotes)</div>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="text-muted" style="font-size: 0.78rem;">
+                                            @(assessment.VerifiedAt.HasValue ? $"Audited {assessment.VerifiedAt.Value.ToLocalTime():MMM d, yyyy h:mm tt}" : "")
+                                        </span>
+                                        <button class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                @onclick="() => editingIds.Add(assessmentId)">
+                                            Edit / Re-evaluate
+                                        </button>
+                                    </div>
+                                }
+                                else if (assessment != null)
+                                {
+                                    <!-- Interactive Edit Form -->
+                                    <div class="d-flex gap-2 mb-3">
+                                        <button type="button"
+                                                class="btn flex-fill rounded-pill fw-semibold btn-sm @(draft.IsAccurate ? "btn-success" : "btn-outline-success")"
+                                                @onclick="() => draft.IsAccurate = true">
+                                            Verified: Accurate
+                                        </button>
+                                        <button type="button"
+                                                class="btn flex-fill rounded-pill fw-semibold btn-sm @(!draft.IsAccurate ? "btn-danger" : "btn-outline-danger")"
+                                                @onclick="() => draft.IsAccurate = false">
+                                            Flag Discrepancy
+                                        </button>
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label small text-muted fw-semibold mb-1">Doctor's Final Diagnosis</label>
+                                        <input type="text" class="form-control form-control-sm rounded-3"
+                                               placeholder="e.g., Acute Hepatitis A, Contact Dermatitis..."
+                                               @bind="draft.DoctorFinalDiagnosis" />
+                                    </div>
+
+                                    <div class="mb-2">
+                                        <label class="form-label small text-muted fw-semibold mb-1">Feedback Reason</label>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var reason in feedbackReasons)
+                                            {
+                                                var isSelected = draft.FeedbackReason == reason;
+                                                <button type="button"
+                                                        class="btn btn-sm rounded-pill py-1 px-2 @(isSelected ? "btn-dark" : "btn-outline-secondary")"
+                                                        style="font-size: 0.78rem;"
+                                                        @onclick="() => draft.FeedbackReason = reason">
+                                                    @reason
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label small text-muted fw-semibold mb-1">Doctor Clinical Notes</label>
+                                        <textarea class="form-control form-control-sm rounded-3" rows="2"
+                                                  placeholder="Add brief notes to improve future RAG triage..."
+                                                  @bind="draft.DoctorNotes"></textarea>
+                                    </div>
+
+                                    <div class="d-flex gap-2 align-items-center">
+                                        <button type="button"
+                                                class="btn btn-sm text-white fw-semibold rounded-pill px-4"
+                                                style="background-color: #0d9488;"
+                                                disabled="@(savingIds.Contains(assessmentId))"
+                                                @onclick="() => SaveAuditAsync(assessmentId)">
+                                            @(savingIds.Contains(assessmentId) ? "Saving..." : "Save Audit & Feedback")
+                                        </button>
+                                        @if (assessment.IsDoctorVerifiedAccurate != null)
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                                                    @onclick="() => editingIds.Remove(assessmentId)">
+                                                Cancel
+                                            </button>
+                                        }
+                                        @if (savedMessages.TryGetValue(assessmentId, out var msg))
+                                        {
+                                            <span class="small text-success fw-semibold ms-1">@msg</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
                     </div>
                 </div>
-            }
-        </div>
+            </div>
+        }
     }
 </div>
 
 @code {
-    private bool isUrdu = false;
-    private List<Appointment>? appointments;
-    private List<DoctorSummaryDto>? doctors;
-    private int selectedDoctorId = 0;
-    private string? statusMessage;
-    private string? errorMessage;
+    private List<Appointment> appointments = new();
+    private AuditAnalyticsDto? analytics;
+    private bool isLoading= true;
+    private string? loadError;
 
-    private IEnumerable<Appointment> FilteredAppointments =>
-        appointments == null
-            ? Enumerable.Empty<Appointment>()
-            : selectedDoctorId == 0
-                ? appointments
-                : appointments.Where(a => a.DoctorId == selectedDoctorId);
+    private readonly Dictionary<int, AuditAssessmentDto> drafts = new();
+    private readonly HashSet<int> editingIds = new();
+    private readonly HashSet<int> savingIds = new();
+    private readonly Dictionary<int, string> savedMessages = new();
 
-    private void ToggleDoctorFilter(int doctorId)
-    {
-        selectedDoctorId = selectedDoctorId == doctorId ? 0 : doctorId;
-    }
+    private readonly string[] feedbackReasons =
+    [
+        "Correct Diagnosis",
+        "Wrong Specialty",
+        "Missed Red Flag",
+        "Urgency Adjustment",
+        "Incomplete Remedies"
+    ];
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadDashboardData();
+        await LoadDashboardAsync();
     }
 
-    private async Task LoadDashboardData()
+    private async Task LoadDashboardAsync()
     {
-        errorMessage = null;
+        isLoading = true;
+        loadError = null;
         try
         {
-            doctors = await Http.GetFromJsonAsync<List<DoctorSummaryDto>>("api/clinic/doctors") ?? new();
-            appointments = await Http.GetFromJsonAsync<List<Appointment>>("api/clinic/appointments") ?? new();
+            var apptTask = Http.GetFromJsonAsync<List<Appointment>>("api/clinic/appointments");
+            var analyticsTask = Http.GetFromJsonAsync<AuditAnalyticsDto>("api/clinic/analytics");
+            await Task.WhenAll(apptTask, analyticsTask);
+
+            appointments = apptTask.Result ?? new();
+            analytics = analyticsTask.Result;
         }
         catch (Exception ex)
         {
-            doctors ??= new();
-            appointments ??= new();
-            errorMessage = $"API Connection Error (Make sure SmartClinic.Api is running): {ex.Message}";
+            loadError = $"Failed to load dashboard data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
         }
     }
 
-    private async Task VerifyAi(int assessmentId, bool isAccurate)
+    private AuditAssessmentDto GetOrCreateDraft(SymptomAssessment? a)
     {
-        var response = await Http.PostAsync($"api/clinic/verify-assessment/{assessmentId}?isAccurate={isAccurate}", null);
-        if (response.IsSuccessStatusCode)
+        if (a == null) return new AuditAssessmentDto();
+        if (!drafts.TryGetValue(a.AssessmentId, out var dto))
         {
-            statusMessage = isUrdu
-                ? $"✅ اپائنٹمنٹ #{assessmentId} کی طبی تصدیق محفوظ کر لی گئی ہے!"
-                : $"✅ Assessment #{assessmentId} clinical audit saved!";
-            await LoadDashboardData();
+            dto = new AuditAssessmentDto
+            {
+                IsAccurate = a.IsDoctorVerifiedAccurate ?? true,
+                DoctorFinalDiagnosis = a.DoctorFinalDiagnosis,
+                FeedbackReason = a.FeedbackReason,
+                DoctorNotes = a.DoctorNotes
+            };
+            drafts[a.AssessmentId] = dto;
+        }
+        return dto;
+    }
+
+    private async Task SaveAuditAsync(int assessmentId)
+    {
+        if (!drafts.TryGetValue(assessmentId, out var dto)) return;
+        savingIds.Add(assessmentId);
+        savedMessages.Remove(assessmentId);
+
+        try
+        {
+            var response = await Http.PostAsJsonAsync($"api/clinic/verify-assessment/{assessmentId}", dto);
+            if (response.IsSuccessStatusCode)
+            {
+                editingIds.Remove(assessmentId);
+                drafts.Remove(assessmentId);
+                savedMessages[assessmentId] = "Saved!";
+                await LoadDashboardAsync();
+            }
+        }
+        finally
+        {
+            savingIds.Remove(assessmentId);
         }
     }
+
+    private static List<string> ParseConditions(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return new();
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<List<string>>(raw);
+            if (parsed != null && parsed.Count > 0) return parsed;
+        }
+        catch { }
+        return new List<string> { raw };
+    }
+
+    private static string GetUrgencyBadgeClass(string? urgency) => urgency?.ToLowerInvariant() switch
+    {
+        "emergency" or "high" => "bg-danger text-white",
+        "moderate" => "bg-warning text-dark",
+        _ => "bg-info-subtle text-dark border"
+    };
+
+    private static string FormatMinutes(double minutes)
+    {
+        if (minutes <= 0) return "0m";
+        if (minutes < 60) return $"{minutes:0.#}m";
+        var hrs = Math.Floor(minutes / 60);
+        var mins = Math.Round(minutes % 60);
+        return $"{hrs}h {mins}m";
+    }
 }
+
+

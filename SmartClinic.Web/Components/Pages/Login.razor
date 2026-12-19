@@ -1,0 +1,107 @@
+﻿@page "/login"
+@rendermode InteractiveServer
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+
+if (AuthSession.CurrentUser?.Role == "Patient")
+{
+    Navigation.NavigateTo("/my-reports");
+}
+else if (AuthSession.CurrentUser?.Role == "Doctor")
+{
+    Navigation.NavigateTo("/doctor-dashboard"); // replace with your actual doctor dashboard route
+}
+else
+{
+    Navigation.NavigateTo("/");
+}
+
+@inject NavigationManager Nav
+
+<PageTitle>Sign In - Smart Clinic AI</PageTitle>
+
+<div class="container py-5" style="max-width: 460px;">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="p-4 text-white" style="background: linear-gradient(135deg, #0f172a, #115e59);">
+            <h3 class="fw-bold mb-1">Sign In</h3>
+            <p class="mb-0 small opacity-75">Access Smart Clinic AI as a Patient or Doctor</p>
+        </div>
+        <div class="card-body p-4">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger rounded-3 py-2 small">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Email Address</label>
+                <input type="email" class="form-control rounded-3" placeholder="you@example.com" @bind="email" />
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small fw-semibold text-muted">Password</label>
+                <input type="password" class="form-control rounded-3" placeholder="••••••••" @bind="password" />
+            </div>
+
+            <button class="btn w-100 text-white fw-semibold rounded-pill py-2 mb-3"
+                    style="background-color: #0d9488;"
+                    disabled="@isSubmitting"
+                    @onclick="HandleLogin">
+                @(isSubmitting ? "Signing in..." : "Sign In")
+            </button>
+
+            <div class="text-center small text-muted">
+                New patient? <a href="register" class="text-decoration-none fw-semibold" style="color: #0d9488;">Create an account</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private string? errorMessage;
+    private bool isSubmitting;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+        {
+            errorMessage = "Please enter both email and password.";
+            return;
+        }
+
+        isSubmitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/auth/login", new LoginDto
+            {
+                Email = email,
+                Password = password
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
+                if (auth != null)
+                {
+                    AuthSession.SetUser(auth);
+                    Nav.NavigateTo(auth.Role == "Doctor" || auth.Role == "Admin" ? "/doctor-dashboard" : "/");
+                    return;
+                }
+            }
+
+            errorMessage = "Invalid email or password.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Login error: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 ﻿using SmartClinic.Web.Components;
+using SmartClinic.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +10,8 @@ builder.Services.AddScoped(sp => new HttpClient
 {
     BaseAddress = new Uri("http://localhost:5019")
 });
+
+builder.Services.AddScoped<AuthSessionService>();
 
 var app = builder.Build();
 

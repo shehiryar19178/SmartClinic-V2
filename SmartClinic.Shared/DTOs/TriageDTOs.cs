@@ -4,17 +4,23 @@ public class TriageRequestDto
 {
     public int PatientId { get; set; } = 1;
     public string Symptoms { get; set; } = string.Empty;
-    public string Language { get; set; } = "en"; // "en" or "ur"
+    public string Language { get; set; } = "en";
 }
 
 public class GeminiTriageResponseDto
 {
+    public string ClinicalAnswer { get; set; } = string.Empty;
+    public string Disclaimer { get; set; } = string.Empty;
+    public string Mode { get; set; } = string.Empty;
+    public List<string> RecognizedSymptoms { get; set; } = new();
     public List<string> PossibleConditions { get; set; } = new();
     public List<string> PossibleConditionsUrdu { get; set; } = new();
     public string UrgencyLevel { get; set; } = "Low";
     public string RecommendedSpecialization { get; set; } = "General Physician";
     public List<string> GeneralRemedies { get; set; } = new();
     public List<string> GeneralRemediesUrdu { get; set; } = new();
+    public List<string> FollowUpQuestions { get; set; } = new();
+    public List<string> Sources { get; set; } = new();
 }
 
 public class TriageResultDto

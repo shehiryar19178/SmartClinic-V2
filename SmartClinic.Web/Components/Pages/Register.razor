@@ -1,0 +1,100 @@
+﻿@page "/register"
+@rendermode InteractiveServer
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject NavigationManager Nav
+
+<PageTitle>Create Account - Smart Clinic AI</PageTitle>
+
+<div class="container py-5" style="max-width: 460px;">
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="p-4 text-white" style="background: linear-gradient(135deg, #0f172a, #115e59);">
+            <h3 class="fw-bold mb-1">Create Patient Account</h3>
+            <p class="mb-0 small opacity-75">Book appointments and track your AI triage history</p>
+        </div>
+        <div class="card-body p-4">
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger rounded-3 py-2 small">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Full Name</label>
+                <input type="text" class="form-control rounded-3" placeholder="Ali Ahmed" @bind="fullName" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small fw-semibold text-muted">Email Address</label>
+                <input type="email" class="form-control rounded-3" placeholder="you@example.com" @bind="email" />
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label small fw-semibold text-muted">Password (min 6 chars)</label>
+                <input type="password" class="form-control rounded-3" placeholder="••••••••" @bind="password" />
+            </div>
+
+            <button class="btn w-100 text-white fw-semibold rounded-pill py-2 mb-3"
+                    style="background-color: #0d9488;"
+                    disabled="@isSubmitting"
+                    @onclick="HandleRegister">
+                @(isSubmitting ? "Creating account..." : "Create Account")
+            </button>
+
+            <div class="text-center small text-muted">
+                Already have an account? <a href="login" class="text-decoration-none fw-semibold" style="color: #0d9488;">Sign in</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string fullName = string.Empty;
+    private string email = string.Empty;
+    private string password = string.Empty;
+    private string? errorMessage;
+    private bool isSubmitting;
+
+    private async Task HandleRegister()
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) || password.Length < 6)
+        {
+            errorMessage = "Enter your full name, a valid email, and a password of at least 6 characters.";
+            return;
+        }
+
+        isSubmitting = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/auth/register", new RegisterDto
+            {
+                FullName = fullName,
+                Email = email,
+                Password = password
+            });
+
+            if (response.IsSuccessStatusCode)
+            {
+                var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
+                if (auth != null)
+                {
+                    AuthSession.SetUser(auth);
+                    Nav.NavigateTo("/");
+                    return;
+                }
+            }
+
+            errorMessage = "Could not create account. Email may already be registered.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Registration error: {ex.Message}";
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
