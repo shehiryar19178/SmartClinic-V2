@@ -1,0 +1,125 @@
+@page "/profile"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+
+<PageTitle>Account &amp; Security — SmartClinic AI</PageTitle>
+
+<div class="container-xl py-5">
+    @if (!AuthSession.IsAuthenticated || AuthSession.CurrentUser == null)
+    {
+        <div class="sc-card p-5 text-center mx-auto" style="max-width:560px;">
+            <div class="fs-1 mb-2">🔒</div>
+            <h3 class="fw-bold mb-2">Sign In Required</h3>
+            <p class="text-muted mb-3">Please sign in to manage your profile and security settings.</p>
+            <a href="/login" class="btn sc-btn-primary px-4">Sign In</a>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4 justify-content-center">
+            <div class="col-lg-5">
+                <div class="sc-card p-4 h-100">
+                    <h4 class="fw-bold mb-3">Account Overview</h4>
+                    <div class="mb-2"><strong>Name:</strong> @AuthSession.CurrentUser.FullName</div>
+                    <div class="mb-2"><strong>Email:</strong> @AuthSession.CurrentUser.Email</div>
+                    <div class="mb-2"><strong>Role:</strong> <span class="badge bg-dark">@AuthSession.CurrentUser.Role</span></div>
+                    <div class="mb-2"><strong>Plan:</strong> <span class="badge bg-success-subtle text-success border">@AuthSession.CurrentUser.SubscriptionPlan</span></div>
+                    @if (AuthSession.IsDoctor)
+                    {
+                        <div class="mb-2"><strong>Verification:</strong> <span class="badge bg-warning text-dark">@AuthSession.CurrentUser.VerificationStatus</span></div>
+                    }
+                    <hr />
+                    <label class="form-label fw-semibold">Update Display Name</label>
+                    <input class="form-control mb-2" @bind="newName" />
+                    <button class="btn sc-btn-primary w-100" @onclick="UpdateProfileAsync">Save Profile</button>
+                    @if (!string.IsNullOrEmpty(profileMsg))
+                    {
+                        <div class="alert alert-success small mt-2 mb-0">@profileMsg</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="sc-card p-4 h-100">
+                    <h4 class="fw-bold mb-3">Change Password (BCrypt)</h4>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Current Password</label>
+                        <input type="password" class="form-control" @bind="currentPassword" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">New Password (min 6 chars)</label>
+                        <input type="password" class="form-control" @bind="newPassword" />
+                    </div>
+                    <button class="btn btn-dark w-100 py-2 rounded-3 fw-bold" @onclick="ChangePasswordAsync">Update Password</button>
+                    @if (!string.IsNullOrEmpty(passMsg))
+                    {
+                        <div class="alert @(passError ? "alert-danger" : "alert-success") small mt-3 mb-0">@passMsg</div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private string newName = "";
+    private string currentPassword = "";
+    private string newPassword = "";
+    private string? profileMsg;
+    private string? passMsg;
+    private bool passError;
+
+    protected override void OnInitialized()
+    {
+        if (AuthSession.CurrentUser != null)
+            newName = AuthSession.CurrentUser.FullName;
+    }
+
+    private async Task UpdateProfileAsync()
+    {
+        profileMsg = null;
+        if (string.IsNullOrWhiteSpace(newName)) return;
+        AuthSession.AttachToken(Http);
+        var res = await Http.PutAsJsonAsync("api/auth/profile", new UpdateProfileDto { FullName = newName });
+        if (res.IsSuccessStatusCode)
+        {
+            if (AuthSession.CurrentUser != null)
+            {
+                AuthSession.CurrentUser.FullName = newName.Trim();
+                AuthSession.SetUser(AuthSession.CurrentUser);
+            }
+            profileMsg = "Profile updated!";
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        passMsg = null;
+        passError = false;
+        if (newPassword.Length < 6)
+        {
+            passMsg = "New password must be at least 6 characters.";
+            passError = true;
+            return;
+        }
+        AuthSession.AttachToken(Http);
+        var res = await Http.PostAsJsonAsync("api/auth/change-password", new ChangePasswordDto
+        {
+            CurrentPassword = currentPassword,
+            NewPassword = newPassword
+        });
+        if (res.IsSuccessStatusCode)
+        {
+            passMsg = "Password updated securely with BCrypt!";
+            currentPassword = "";
+            newPassword = "";
+        }
+        else
+        {
+            passError = true;
+            passMsg = await res.Content.ReadAsStringAsync();
+        }
+    }
+}

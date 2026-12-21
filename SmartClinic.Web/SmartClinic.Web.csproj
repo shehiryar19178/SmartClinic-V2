@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SmartClinic.Shared\SmartClinic.Shared.csproj" />
+    <ProjectReference Include="..\SmartClinic.Api\SmartClinic.Api.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

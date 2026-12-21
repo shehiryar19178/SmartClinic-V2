@@ -1,0 +1,482 @@
+﻿@page "/admin"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject IJSRuntime JS
+
+<PageTitle>Clinical Operations Console — SmartClinic AI</PageTitle>
+
+<style>
+    .sc-admin-shell { max-width: 1320px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    .sc-admin-header {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+        gap: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; margin-bottom: 1.75rem;
+    }
+    .sc-admin-eyebrow {
+        font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;
+        text-transform: uppercase; color: #0f766e; margin-bottom: 0.35rem;
+    }
+    .sc-kpi-grid {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 1rem; margin-bottom: 1.75rem;
+    }
+    .sc-kpi-tile {
+        background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+        padding: 1.15rem 1.25rem; transition: border-color .15s ease;
+    }
+    .sc-kpi-tile:hover { border-color: #99f6e4; }
+    .sc-kpi-label { font-size: 0.78rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; }
+    .sc-kpi-value { font-size: 1.75rem; font-weight: 800; color: #0f172a; line-height: 1.2; margin: 0.35rem 0 0.2rem; }
+    .sc-kpi-sub { font-size: 0.78rem; color: #64748b; }
+    .sc-tabs-bar {
+        display: flex; flex-wrap: wrap; gap: 0.5rem; background: #f8fafc;
+        border: 1px solid #e2e8f0; padding: 0.35rem; border-radius: 12px; margin-bottom: 1.5rem;
+    }
+    .sc-tab-btn {
+        border: none; background: transparent; color: #475569; font-weight: 600;
+        font-size: 0.86rem; padding: 0.55rem 1rem; border-radius: 9px; transition: all .15s ease;
+    }
+    .sc-tab-btn.active { background: #0f172a; color: #ffffff; }
+    .sc-panel-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; }
+    .sc-table th {
+        font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em;
+        color: #64748b; background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 0.85rem 1rem;
+    }
+    .sc-table td { padding: 0.9rem 1rem; vertical-align: middle; font-size: 0.88rem; border-bottom: 1px solid #f1f5f9; }
+    .sc-pill {
+        display: inline-flex; align-items: center; padding: 0.22rem 0.65rem;
+        border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+    }
+    .sc-pill-teal { background: #ccfbf1; color: #0f766e; }
+    .sc-pill-amber { background: #fef3c7; color: #b45309; }
+    .sc-pill-rose { background: #ffe4e6; color: #be123c; }
+    .sc-pill-slate { background: #f1f5f9; color: #334155; }
+    @@media print {
+        .no-print { display: none !important; }
+        .sc-admin-shell { padding: 0; }
+    }
+</style>
+
+<div class="sc-admin-shell">
+    @if (!AuthSession.IsAdmin)
+    {
+        <div class="sc-panel-card p-5 text-center mx-auto my-5" style="max-width: 520px;">
+            <div class="sc-admin-eyebrow">Restricted Governance Area</div>
+            <h2 class="fw-bold mb-2">Administrator Sign-In Required</h2>
+            <p class="text-muted small mb-4">
+                Access to practitioner credentialing, appointment ledgers, and clinical triage audit reports requires an authorized Admin account.
+            </p>
+            <a href="/login" class="btn btn-dark px-4 py-2 rounded-3 fw-semibold">Sign In with Admin Credentials</a>
+        </div>
+    }
+    else
+    {
+        <div class="sc-admin-header">
+            <div>
+                <div class="sc-admin-eyebrow">SmartClinic Governance &amp; Reporting</div>
+                <h1 class="h3 fw-bold text-dark mb-1">Clinical Operations Console</h1>
+                <p class="text-muted small mb-0">Central control over specialist credentialing, patient bookings, AI triage logs, and financial reporting.</p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 no-print">
+                <button class="btn btn-outline-secondary btn-sm px-3 fw-semibold" @onclick="LoadAllAsync">Sync Live Data</button>
+                <button class="btn btn-outline-dark btn-sm px-3 fw-semibold" @onclick="ExportCsvAsync">Export CSV Report</button>
+                <button class="btn btn-dark btn-sm px-3 fw-semibold" onclick="window.print()">Print Executive Sheet</button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(bannerSuccess))
+        {
+            <div class="alert alert-success py-2 px-3 small rounded-3 mb-3">@bannerSuccess</div>
+        }
+        @if (!string.IsNullOrEmpty(bannerError))
+        {
+            <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">@bannerError</div>
+        }
+
+        @if (overview != null)
+        {
+            <div class="sc-kpi-grid">
+                <div class="sc-kpi-tile">
+                    <div class="sc-kpi-label">Gross Clinical Revenue</div>
+                    <div class="sc-kpi-value" style="color:#0f766e;">$@overview.TotalRevenueUsd.ToString("N0")</div>
+                    <div class="sc-kpi-sub">Rs. @((overview.TotalRevenueUsd * 278m).ToString("N0")) equivalent</div>
+                </div>
+                <div class="sc-kpi-tile">
+                    <div class="sc-kpi-label">Total Appointments</div>
+                    <div class="sc-kpi-value">@overview.TotalAppointments</div>
+                    <div class="sc-kpi-sub">@appointments.Count(a => a.Status == "Confirmed") active · @appointments.Count(a => a.Status == "Completed") completed</div>
+                </div>
+                <div class="sc-kpi-tile">
+                    <div class="sc-kpi-label">Verified Specialists</div>
+                    <div class="sc-kpi-value">@overview.ApprovedDoctors</div>
+                    <div class="sc-kpi-sub">@overview.PendingDoctors awaiting verification</div>
+                </div>
+                <div class="sc-kpi-tile">
+                    <div class="sc-kpi-label">AI Triage Sessions</div>
+                    <div class="sc-kpi-value">@overview.TotalAssessments</div>
+                    <div class="sc-kpi-sub">@triageLogs.Count(t => t.UrgencyLevel == "High" || t.UrgencyLevel == "Emergency") high-priority flagged</div>
+                </div>
+                <div class="sc-kpi-tile">
+                    <div class="sc-kpi-label">Registered Accounts</div>
+                    <div class="sc-kpi-value">@overview.TotalUsers</div>
+                    <div class="sc-kpi-sub">@overview.TotalPatients patients on platform</div>
+                </div>
+            </div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 no-print">
+            <div class="sc-tabs-bar mb-0">
+                <button class="sc-tab-btn @(activeTab == "Appointments" ? "active" : "")" @onclick='() => activeTab = "Appointments"'>
+                    Appointments &amp; Bookings (@appointments.Count)
+                </button>
+                <button class="sc-tab-btn @(activeTab == "Doctors" ? "active" : "")" @onclick='() => activeTab = "Doctors"'>
+                    Practitioner Control (@doctors.Count)
+                </button>
+                <button class="sc-tab-btn @(activeTab == "Triage" ? "active" : "")" @onclick='() => activeTab = "Triage"'>
+                    AI Triage Reports (@triageLogs.Count)
+                </button>
+                <button class="sc-tab-btn @(activeTab == "Users" ? "active" : "")" @onclick='() => activeTab = "Users"'>
+                    User Directory (@users.Count)
+                </button>
+            </div>
+            <input class="form-control form-control-sm" style="max-width: 270px;"
+                   placeholder="Filter current view by name, status..." @bind="searchQuery" @bind:event="oninput" />
+        </div>
+
+        @if (activeTab == "Appointments")
+        {
+            <div class="sc-panel-card">
+                <div class="table-responsive">
+                    <table class="table sc-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ref</th>
+                                <th>Patient</th>
+                                <th>Assigned Specialist</th>
+                                <th>Schedule</th>
+                                <th>Fee</th>
+                                <th>Status</th>
+                                <th class="text-end no-print">Governance Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!FilteredAppointments.Any())
+                            {
+                                <tr><td colspan="7" class="text-center text-muted py-4">No appointment records match the current filter.</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var a in FilteredAppointments)
+                                {
+                                    <tr>
+                                        <td class="fw-bold text-muted">#@a.AppointmentId</td>
+                                        <td>
+                                            <div class="fw-semibold text-dark">@a.PatientName</div>
+                                            <div class="small text-muted">@a.PatientEmail</div>
+                                        </td>
+                                        <td>
+                                            <div class="fw-semibold">@a.DoctorName</div>
+                                            <div class="small text-muted">@a.Specialty</div>
+                                        </td>
+                                        <td>
+                                            <div>@a.AppointmentDate.ToString("dd MMM yyyy")</div>
+                                            <div class="small text-muted">@a.TimeSlot</div>
+                                        </td>
+                                        <td class="fw-bold">$@a.FeeUsd</td>
+                                        <td>
+                                            <span class="sc-pill @(a.Status == "Completed" ? "sc-pill-teal" : a.Status == "Cancelled" ? "sc-pill-rose" : "sc-pill-amber")">
+                                                @a.Status
+                                            </span>
+                                        </td>
+                                        <td class="text-end no-print">
+                                            <div class="btn-group btn-group-sm">
+                                                <button class="btn btn-outline-success" @onclick='() => SetAppointmentStatusAsync(a.AppointmentId, "Confirmed")'>Confirm</button>
+                                                <button class="btn btn-outline-dark" @onclick='() => SetAppointmentStatusAsync(a.AppointmentId, "Completed")'>Complete</button>
+                                                <button class="btn btn-outline-danger" @onclick='() => SetAppointmentStatusAsync(a.AppointmentId, "Cancelled")'>Cancel</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (activeTab == "Doctors")
+        {
+            <div class="sc-panel-card">
+                <div class="table-responsive">
+                    <table class="table sc-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Specialist</th>
+                                <th>Department</th>
+                                <th>PMDC Registry</th>
+                                <th>Schedule &amp; Fee</th>
+                                <th>Status</th>
+                                <th class="text-end no-print">Credentialing Control</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var d in FilteredDoctors)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold text-dark">@d.FullName</div>
+                                        <div class="small text-muted">@d.Email</div>
+                                    </td>
+                                    <td>@d.SpecializationName</td>
+                                    <td><code class="text-dark">@d.LicenseNumber</code></td>
+                                    <td>
+                                        <div>@d.AvailableDays · $@d.ConsultationFeeUsd</div>
+                                        <div class="small text-muted">@d.TimeSlot</div>
+                                    </td>
+                                    <td>
+                                        <span class="sc-pill @(d.IsActive ? "sc-pill-teal" : "sc-pill-amber")">
+                                            @(d.IsActive ? "Active & Listed" : "Suspended / Pending")
+                                        </span>
+                                    </td>
+                                    <td class="text-end no-print">
+                                        @if (d.IsActive)
+                                        {
+                                            <button class="btn btn-outline-danger btn-sm px-3" @onclick='() => ReviewDoctorAsync(d.DoctorId, "Suspend")'>Suspend Listing</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-dark btn-sm px-3" @onclick='() => ReviewDoctorAsync(d.DoctorId, "Approve")'>Approve &amp; Publish</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (activeTab == "Triage")
+        {
+            <div class="sc-panel-card">
+                <div class="table-responsive">
+                    <table class="table sc-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>Case ID</th>
+                                <th>Reported Symptoms</th>
+                                <th>AI Differential</th>
+                                <th>Routed Specialty</th>
+                                <th>Urgency</th>
+                                <th>Audit Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!FilteredTriage.Any())
+                            {
+                                <tr><td colspan="6" class="text-center text-muted py-4">No AI triage assessments recorded yet.</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var t in FilteredTriage)
+                                {
+                                    <tr>
+                                        <td class="fw-bold text-muted">#@t.AssessmentId</td>
+                                        <td style="max-width: 280px;">@t.SymptomsInput</td>
+                                        <td class="small" style="max-width: 240px;">@t.PossibleConditions</td>
+                                        <td><span class="sc-pill sc-pill-slate">@t.RecommendedSpecialization</span></td>
+                                        <td>
+                                            <span class="sc-pill @(t.UrgencyLevel == "High" || t.UrgencyLevel == "Emergency" ? "sc-pill-rose" : "sc-pill-teal")">
+                                                @t.UrgencyLevel
+                                            </span>
+                                        </td>
+                                        <td class="small">
+                                            @(t.IsDoctorVerifiedAccurate == true ? "Clinician Verified" : t.IsDoctorVerifiedAccurate == false ? "Flagged for Review" : "Pending Audit")
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="sc-panel-card">
+                <div class="table-responsive">
+                    <table class="table sc-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Full Name</th>
+                                <th>Email Address</th>
+                                <th>Assigned Role</th>
+                                <th class="text-end no-print">Access Level</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var u in FilteredUsers)
+                            {
+                                <tr>
+                                    <td class="text-muted">#@u.UserId</td>
+                                    <td class="fw-semibold text-dark">@u.FullName</td>
+                                    <td>@u.Email</td>
+                                    <td><span class="sc-pill @(u.Role == "Admin" ? "sc-pill-teal" : "sc-pill-slate")">@u.Role</span></td>
+                                    <td class="text-end no-print">
+                                        <select class="form-select form-select-sm d-inline-block w-auto"
+                                                value="@u.Role"
+                                                @onchange="e => ChangeRoleAsync(u.UserId, e.Value?.ToString())">
+                                            <option value="Patient">Patient</option>
+                                            <option value="Doctor">Doctor</option>
+                                            <option value="Admin">Admin</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private AdminOverviewDto? overview;
+    private List<AdminDoctorRecordDto> doctors = new();
+    private List<AdminUserDto> users = new();
+    private List<AdminAppointmentItem> appointments = new();
+    private List<AdminTriageItem> triageLogs = new();
+
+    private string activeTab = "Appointments";
+    private string searchQuery = "";
+    private string? bannerSuccess;
+    private string? bannerError;
+
+    private IEnumerable<AdminAppointmentItem> FilteredAppointments =>
+        string.IsNullOrWhiteSpace(searchQuery) ? appointments :
+        appointments.Where(a => a.PatientName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                             || a.DoctorName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                             || a.Status.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<AdminDoctorRecordDto> FilteredDoctors =>
+        string.IsNullOrWhiteSpace(searchQuery) ? doctors :
+        doctors.Where(d => d.FullName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                        || d.SpecializationName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<AdminTriageItem> FilteredTriage =>
+        string.IsNullOrWhiteSpace(searchQuery) ? triageLogs :
+        triageLogs.Where(t => t.SymptomsInput.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                           || t.RecommendedSpecialization.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                           || t.UrgencyLevel.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<AdminUserDto> FilteredUsers =>
+        string.IsNullOrWhiteSpace(searchQuery) ? users :
+        users.Where(u => u.FullName.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                      || u.Email.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
+                      || u.Role.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthSession.IsAdmin)
+            await LoadAllAsync();
+    }
+
+    private async Task LoadAllAsync()
+    {
+        bannerError = null;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            overview = await Http.GetFromJsonAsync<AdminOverviewDto>("api/admin/overview");
+            doctors = await Http.GetFromJsonAsync<List<AdminDoctorRecordDto>>("api/admin/doctors") ?? new();
+            users = await Http.GetFromJsonAsync<List<AdminUserDto>>("api/admin/users") ?? new();
+            appointments = await Http.GetFromJsonAsync<List<AdminAppointmentItem>>("api/admin/appointments") ?? new();
+            triageLogs = await Http.GetFromJsonAsync<List<AdminTriageItem>>("api/admin/triage-logs") ?? new();
+        }
+        catch (Exception ex)
+        {
+            bannerError = $"Failed to synchronize console data: {ex.Message}";
+        }
+    }
+
+    private async Task ReviewDoctorAsync(int doctorId, string decision)
+    {
+        bannerSuccess = null; bannerError = null;
+        AuthSession.AttachToken(Http);
+        var res = await Http.PostAsJsonAsync($"api/admin/doctors/{doctorId}/review", new ReviewDoctorDto { Decision = decision });
+        if (res.IsSuccessStatusCode)
+        {
+            bannerSuccess = $"Practitioner #{doctorId} updated ({decision}).";
+            await LoadAllAsync();
+        }
+        else bannerError = await res.Content.ReadAsStringAsync();
+    }
+
+    private async Task SetAppointmentStatusAsync(int id, string status)
+    {
+        bannerSuccess = null; bannerError = null;
+        AuthSession.AttachToken(Http);
+        var res = await Http.PostAsJsonAsync($"api/admin/appointments/{id}/status", new { Status = status });
+        if (res.IsSuccessStatusCode)
+        {
+            bannerSuccess = $"Booking #{id} status changed to {status}.";
+            await LoadAllAsync();
+        }
+        else bannerError = await res.Content.ReadAsStringAsync();
+    }
+
+    private async Task ChangeRoleAsync(int userId, string? role)
+    {
+        if (string.IsNullOrWhiteSpace(role)) return;
+        bannerSuccess = null; bannerError = null;
+        AuthSession.AttachToken(Http);
+        var res = await Http.PostAsJsonAsync($"api/admin/users/{userId}/role", new { Role = role });
+        if (res.IsSuccessStatusCode)
+        {
+            bannerSuccess = $"Account #{userId} role updated to {role}.";
+            await LoadAllAsync();
+        }
+        else bannerError = await res.Content.ReadAsStringAsync();
+    }
+
+    private async Task ExportCsvAsync()
+    {
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var res = await Http.GetAsync("api/admin/export-report");
+            if (!res.IsSuccessStatusCode) { bannerError = "Export failed."; return; }
+            var csv = await res.Content.ReadAsStringAsync();
+            var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(csv));
+            await JS.InvokeVoidAsync("eval", $"var a=document.createElement('a');a.href='data:text/csv;base64,{b64}';a.download='SmartClinic-Executive-Report.csv';a.click();");
+        }
+        catch (Exception ex) { bannerError = ex.Message; }
+    }
+
+    private class AdminAppointmentItem
+    {
+        public int AppointmentId { get; set; }
+        public string PatientName { get; set; } = "";
+        public string PatientEmail { get; set; } = "";
+        public string DoctorName { get; set; } = "";
+        public string Specialty { get; set; } = "";
+        public DateTime AppointmentDate { get; set; }
+        public string TimeSlot { get; set; } = "";
+        public string Status { get; set; } = "";
+        public string? Notes { get; set; }
+        public decimal FeeUsd { get; set; }
+    }
+
+    private class AdminTriageItem
+    {
+        public int AssessmentId { get; set; }
+        public string SymptomsInput { get; set; } = "";
+        public string PossibleConditions { get; set; } = "";
+        public string RecommendedSpecialization { get; set; } = "";
+        public string UrgencyLevel { get; set; } = "";
+        public bool? IsDoctorVerifiedAccurate { get; set; }
+        public string? DoctorFinalDiagnosis { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+}

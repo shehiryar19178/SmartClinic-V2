@@ -1,0 +1,150 @@
+﻿@page "/patient-dashboard"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+
+<PageTitle>Patient Dashboard — SmartClinic</PageTitle>
+
+<div class="container-xl py-4 py-lg-5">
+    @if (!AuthSession.IsAuthenticated)
+    {
+        <div class="bg-white border rounded-4 p-5 text-center shadow-sm mx-auto" style="max-width:560px;">
+            <h3 class="fw-bold text-dark mb-2">Patient Portal</h3>
+            <p class="text-muted mb-4">Sign in to view your booked appointments, consultation receipts, and AI triage reports.</p>
+            <div class="d-flex justify-content-center gap-2">
+                <a href="/login" class="btn text-white fw-semibold px-4 rounded-3" style="background:#0d9488;">Sign In</a>
+                <a href="/triage" class="btn btn-outline-dark fw-semibold px-4 rounded-3">Free AI Triage</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Header -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <span class="text-uppercase fw-bold small" style="color:#0d9488; letter-spacing:1px;">Patient Health Hub</span>
+                <h1 class="fw-bold text-dark mb-0">Welcome back, @AuthSession.CurrentUser?.FullName</h1>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="/triage" class="btn text-white fw-semibold px-4 rounded-3" style="background:#0d9488;">+ New Symptom Check</a>
+                <a href="/doctors" class="btn btn-outline-dark fw-semibold px-4 rounded-3">Find Doctors</a>
+            </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="bg-white border rounded-4 p-4 shadow-sm">
+                    <div class="small text-muted mb-1">Booked Appointments</div>
+                    <div class="fs-2 fw-bold text-dark">@appointments.Count</div>
+                    <div class="small text-success mt-1">✓ Verified Specialists</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="bg-white border rounded-4 p-4 shadow-sm">
+                    <div class="small text-muted mb-1">AI Triage Assessments</div>
+                    <div class="fs-2 fw-bold text-dark">@assessments.Count</div>
+                    <div class="small text-muted mt-1">Free Clinical Summaries</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="bg-white border rounded-4 p-4 shadow-sm">
+                    <div class="small text-muted mb-1">Estimated Consultation Spend</div>
+                    <div class="fs-2 fw-bold" style="color:#0d9488;">$@(appointments.Count * 25)</div>
+                    <div class="small text-muted mt-1">Rs. @((appointments.Count * 25 * 280).ToString("N0")) PKR</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Appointments & Reports Grid -->
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="bg-white border rounded-4 p-4 shadow-sm h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <h5 class="fw-bold text-dark mb-0">My Appointments</h5>
+                        <span class="badge bg-light text-dark border">@appointments.Count Total</span>
+                    </div>
+
+                    @if (appointments.Count == 0)
+                    {
+                        <div class="text-center py-4">
+                            <p class="text-muted mb-3">No appointments booked yet.</p>
+                            <a href="/triage" class="btn btn-sm text-white fw-semibold px-3 rounded-3" style="background:#0d9488;">Start Free AI Triage</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var appt in appointments)
+                            {
+                                <div class="p-3 rounded-3 border" style="background:#f8fafc;">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <div class="fw-bold text-dark">@appt.DoctorName</div>
+                                            <div class="small text-muted">@appt.SpecializationName · @appt.AppointmentDate.ToString("ddd, MMM d, yyyy")</div>
+                                        </div>
+                                        <span class="badge rounded-pill bg-success">@appt.Status</span>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="bg-white border rounded-4 p-4 shadow-sm h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <h5 class="fw-bold text-dark mb-0">Recent AI Symptom Reports</h5>
+                        <a href="/my-reports" class="small fw-semibold text-decoration-none" style="color:#0d9488;">View All →</a>
+                    </div>
+
+                    @if (assessments.Count == 0)
+                    {
+                        <div class="text-center py-4">
+                            <p class="text-muted mb-3">No AI triage history found.</p>
+                            <a href="/triage" class="btn btn-sm btn-outline-dark fw-semibold px-3 rounded-3">Check Symptoms Now</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-column gap-3">
+                            @foreach (var item in assessments.Take(5))
+                            {
+                                <div class="p-3 rounded-3 border" style="background:#f8fafc;">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="fw-semibold text-dark small">@item.RecommendedSpecialization</span>
+                                        <span class="badge bg-info text-dark">@item.UrgencyLevel</span>
+                                    </div>
+                                    <div class="small text-muted text-truncate">"AI Triage Clinical Report"</div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<PatientAppointmentDto> appointments = new();
+    private List<PatientAssessmentHistoryDto> assessments = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthSession.IsAuthenticated) return;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var userId = AuthSession.CurrentUser?.UserId ?? 0;
+            var appts = await Http.GetFromJsonAsync<List<PatientAppointmentDto>>($"api/clinic/patients/{userId}/appointments");
+            if (appts != null) appointments = appts;
+
+            var reports = await Http.GetFromJsonAsync<List<PatientAssessmentHistoryDto>>($"api/triage/history/{userId}");
+            if (reports != null) assessments = reports;
+        }
+        catch { }
+    }
+}

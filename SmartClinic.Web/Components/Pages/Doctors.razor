@@ -1,0 +1,237 @@
+@page "/doctors"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+
+<PageTitle>Find Verified Doctors — SmartClinic AI</PageTitle>
+
+<div class="container-xl py-5">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+        <div>
+            <span class="sc-verified-badge mb-2">✓ 100% Admin-Verified Directory</span>
+            <h1 class="fw-bold mb-1">Browse Verified Specialists</h1>
+            <p class="text-muted mb-0">Unverified or pending doctors are automatically hidden until cleared by our Admin team.</p>
+        </div>
+        <a href="/triage" class="btn sc-btn-primary">Not sure who to see? Try AI Triage →</a>
+    </div>
+
+    <div class="sc-card p-3 p-md-4 mb-4">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <input class="form-control" @bind="searchTerm" @bind:event="oninput" placeholder="Search by doctor name, specialty, or clinic..." />
+            </div>
+            <div class="col-md-4">
+                <select class="form-select" @bind="selectedSpecialty">
+                    <option value="All">All Specialties</option>
+                    @foreach (var s in specializations)
+                    {
+                        <option value="@s.Name">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-grid">
+                <button class="btn sc-btn-primary" @onclick="LoadDoctors">Search</button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5 text-muted">Loading verified doctors...</div>
+    }
+    else if (doctors.Count == 0)
+    {
+        <div class="sc-card p-5 text-center">
+            <h4 class="fw-bold">No verified doctors matched your search.</h4>
+            <p class="text-muted mb-0">Try clearing filters or selecting All Specialties.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var d in doctors)
+            {
+                <div class="col-md-6 col-lg-4">
+                    <div class="sc-card sc-card-hover p-4 h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start mb-3">
+                            <div>
+                                <h5 class="fw-bold mb-1">@d.DoctorName</h5>
+                                <div class="fw-semibold small" style="color:#0d9488;">@d.SpecializationName</div>
+                            </div>
+                            <span class="sc-verified-badge">✓ Verified</span>
+                        </div>
+                        <div class="small text-muted mb-3 flex-grow-1">
+                            <div class="mb-1"><strong>Clinic:</strong> @d.ClinicName</div>
+                            <div class="mb-1"><strong>PMDC License:</strong> @d.LicenseNumber</div>
+                            <div class="mb-1"><strong>Experience:</strong> @d.YearsExperience years</div>
+                            <div><strong>Schedule:</strong> @d.AvailableDays · @d.TimeSlot</div>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                            <div>
+                                <span class="text-muted small">Fee:</span>
+                                <span class="fw-bold fs-5 text-dark ms-1">$@d.ConsultationFeeUsd</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button class="btn sc-btn-outline btn-sm px-2 py-1" @onclick="() => ToggleReviewsAsync(d)">
+                                    @(selectedReviewDoctorId == d.DoctorId ? "Hide" : "★ Reviews")
+                                </button>
+                                <a href="/triage" class="btn sc-btn-primary btn-sm px-3 py-1">Consult</a>
+                            </div>
+                        </div>
+
+                        @if (selectedReviewDoctorId == d.DoctorId)
+                        {
+                            <div class="mt-3 pt-3 border-top">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="fw-bold small">Patient Reviews (@activeReviews.Count)</span>
+                                    @if (activeReviews.Count > 0)
+                                    {
+                                        <span class="badge bg-warning text-dark">★ @activeReviews.Average(r => r.Rating).ToString("0.0")</span>
+                                    }
+                                </div>
+
+                                @if (activeReviews.Count == 0)
+                                {
+                                    <div class="small text-muted mb-2">No reviews yet. Be the first!</div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-column gap-2 mb-3" style="max-height:170px; overflow-y:auto;">
+                                        @foreach (var r in activeReviews)
+                                        {
+                                            <div class="p-2 rounded-3 bg-light small">
+                                                <div class="d-flex justify-content-between">
+                                                    <strong>@r.PatientName</strong>
+                                                    <span class="text-warning fw-bold">@(new string('★', r.Rating))</span>
+                                                </div>
+                                                <div class="text-muted">@r.Comment</div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+
+                                @if (AuthSession.IsAuthenticated)
+                                {
+                                    <div class="d-flex flex-column gap-2">
+                                        <div class="d-flex align-items-center gap-1">
+                                            <span class="small text-muted me-1">Rate:</span>
+                                            @for (int s = 1; s <= 5; s++)
+                                            {
+                                                var starVal = s;
+                                                <button type="button" class="btn btn-sm p-0 border-0 fs-5 @(newRating >= starVal ? "text-warning" : "text-muted")"
+                                                        @onclick="() => newRating = starVal">★</button>
+                                            }
+                                        </div>
+                                        <input class="form-control form-control-sm" @bind="newComment" placeholder="Share your experience..." />
+                                        <button class="btn btn-success btn-sm rounded-3 fw-semibold" @onclick="() => SubmitReviewAsync(d.DoctorId)">Submit Review</button>
+                                        @if (!string.IsNullOrEmpty(reviewMsg))
+                                        {
+                                            <div class="small text-success fw-semibold">@reviewMsg</div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="small text-muted"><a href="/login" class="fw-semibold">Sign in</a> to post a review.</div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<DoctorSummaryDto> doctors = new();
+    private List<SpecializationDto> specializations = new();
+    private string searchTerm = "";
+    private string selectedSpecialty = "All";
+    private bool isLoading = true;
+
+    private int? selectedReviewDoctorId;
+    private List<DoctorReviewDto> activeReviews = new();
+    private int newRating = 5;
+    private string newComment = "";
+    private string? reviewMsg;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var specs = await Http.GetFromJsonAsync<List<SpecializationDto>>("api/clinic/specializations");
+            if (specs != null) specializations = specs;
+        }
+        catch { }
+        await LoadDoctors();
+    }
+
+    private async Task LoadDoctors()
+    {
+        isLoading = true;
+        try
+        {
+            var url = $"api/clinic/doctors?specialty={Uri.EscapeDataString(selectedSpecialty)}&search={Uri.EscapeDataString(searchTerm)}";
+            var list = await Http.GetFromJsonAsync<List<DoctorSummaryDto>>(url);
+            doctors = list ?? new();
+        }
+        catch
+        {
+            doctors = new();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ToggleReviewsAsync(DoctorSummaryDto d)
+    {
+        reviewMsg = null;
+        if (selectedReviewDoctorId == d.DoctorId)
+        {
+            selectedReviewDoctorId = null;
+            return;
+        }
+        selectedReviewDoctorId = d.DoctorId;
+        await LoadReviewsAsync(d.DoctorId);
+    }
+
+    private async Task LoadReviewsAsync(int doctorId)
+    {
+        try
+        {
+            activeReviews = await Http.GetFromJsonAsync<List<DoctorReviewDto>>($"api/reviews/doctor/{doctorId}") ?? new();
+        }
+        catch
+        {
+            activeReviews = new();
+        }
+    }
+
+    private async Task SubmitReviewAsync(int doctorId)
+    {
+        reviewMsg = null;
+        if (string.IsNullOrWhiteSpace(newComment)) return;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var res = await Http.PostAsJsonAsync("api/reviews", new CreateReviewDto
+            {
+                DoctorId = doctorId,
+                Rating = newRating,
+                Comment = newComment.Trim()
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                newComment = "";
+                newRating = 5;
+                reviewMsg = "Review posted!";
+                await LoadReviewsAsync(doctorId);
+            }
+        }
+        catch { }
+    }
+}

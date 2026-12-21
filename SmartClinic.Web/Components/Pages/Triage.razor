@@ -1,0 +1,484 @@
+﻿@page "/triage"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject IJSRuntime JS
+@inject LanguageService Lang
+@implements IDisposable
+
+<PageTitle>AI Symptom Triage — SmartClinic</PageTitle>
+
+<div class="container-xl py-4 py-lg-5">
+    <div class="bg-white border rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-2"
+                     style="background:#f0fdfa; color:#0f766e; font-size:0.82rem; font-weight:600;">
+                    @if (AuthSession.IsAuthenticated)
+                    {
+                        <span>● Signed in as @AuthSession.CurrentUser?.FullName</span>
+                    }
+                    else
+                    {
+                        <span>● Free AI Symptom Check · No Sign-In Required</span>
+                    }
+                </div>
+                <h1 class="fw-bold text-dark mb-1" style="letter-spacing:-0.02em;">AI Symptom Checker</h1>
+                <p class="text-secondary mb-0">
+                    Chat freely with our AI assistant. Sign in and pay only when you choose to book a verified specialist.
+                </p>
+            </div>
+            <div class="d-flex gap-2">
+                @if (AuthSession.IsAuthenticated)
+                {
+                    <a href="/patient-dashboard" class="btn btn-outline-dark fw-semibold rounded-3">My Dashboard →</a>
+                }
+                else
+                {
+                    <a href="/login" class="btn btn-outline-secondary fw-semibold rounded-3">Sign In</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white border rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+        <h4 class="fw-bold text-dark mb-1">How are you feeling today?</h4>
+        <p class="text-muted small mb-3">Describe your symptoms in plain English or Urdu.</p>
+
+        <textarea class="form-control form-control-lg mb-3 rounded-3" rows="3" @bind="symptoms"
+                  placeholder="e.g., I have had a fever and headache since yesterday..."></textarea>
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+            <span class="small text-muted fw-semibold me-1">Quick examples:</span>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill" @onclick='() => SetSample("I am having a skin rash with mild itching for 3 days")'>Skin Rash</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill" @onclick='() => SetSample("High fever, headache, and body ache since yesterday")'>Fever &amp; Headache</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill" @onclick='() => SetSample("Yellowing of eyes, dark urine, and upper abdominal pain")'>Jaundice</button>
+            <button type="button" class="btn btn-outline-danger btn-sm rounded-pill" @onclick='() => SetSample("Severe chest pain with shortness of breath and sweating")'>Chest Pain (Urgent)</button>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-lg text-white fw-semibold px-4 rounded-3"
+                    style="background:#0d9488;"
+                    @onclick="AnalyzeAsync"
+                    disabled="@isAnalyzing">
+                @(isAnalyzing ? "Analyzing Symptoms..." : "Analyze Symptoms Free →")
+            </button>
+            @if (triageResult != null)
+            {
+                <button class="btn btn-lg btn-outline-secondary px-4 rounded-3" @onclick="Reset">Clear</button>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger mt-3 mb-0 rounded-3">@errorMessage</div>
+        }
+    </div>
+
+    @if (triageResult != null)
+    {
+        var isEmergency = triageResult.AiAnalysis.UrgencyLevel.Equals("Emergency", StringComparison.OrdinalIgnoreCase);
+
+        @if (isEmergency)
+        {
+            <div class="alert alert-danger rounded-4 p-4 mb-4 border-danger shadow-sm">
+                <h4 class="fw-bold mb-1">⚠️ Emergency Warning</h4>
+                <p class="mb-0">Your symptoms may require urgent emergency care. Call <strong>1122 (Pakistan)</strong> / <strong>911 (USA)</strong> or visit the nearest ER immediately.</p>
+            </div>
+        }
+
+        <div class="bg-white border rounded-4 p-4 p-lg-5 mb-4 shadow-sm">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-3 border-bottom">
+                <div>
+                    <h3 class="fw-bold text-dark mb-0">AI Clinical Response</h3>
+                    <span class="small text-muted">Mode: @triageResult.AiAnalysis.Mode</span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button class="btn btn-sm btn-outline-secondary py-1 px-3 rounded-3" @onclick="CopyReportAsync">Copy Summary</button>
+                    <button class="btn btn-sm btn-outline-secondary py-1 px-3 rounded-3" @onclick="PrintReportAsync">Print PDF</button>
+                    <span class="badge rounded-pill px-3 py-2 fs-6 @(isEmergency ? "bg-danger" : triageResult.AiAnalysis.UrgencyLevel == "Moderate" ? "bg-warning text-dark" : "bg-success")">
+                        Urgency: @triageResult.AiAnalysis.UrgencyLevel
+                    </span>
+                </div>
+            </div>
+
+            <p class="fs-5 text-dark mb-4" style="line-height:1.6;">@triageResult.AiAnalysis.ClinicalAnswer</p>
+
+            <div class="row g-4 mb-3">
+                <div class="col-md-6">
+                    <div class="p-4 rounded-4 h-100 border" style="background:#f8fafc;">
+                        <h5 class="fw-bold text-dark mb-3">Possible Conditions</h5>
+                        <ul class="mb-0 text-secondary">
+                            @foreach (var c in triageResult.AiAnalysis.PossibleConditions)
+                            {
+                                <li class="mb-1">@c</li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-4 rounded-4 h-100 border" style="background:#f0fdf4;">
+                        <h5 class="fw-bold text-dark mb-3">Recommended Precautions</h5>
+                        <ul class="mb-0 text-secondary">
+                            @foreach (var r in triageResult.AiAnalysis.GeneralRemedies)
+                            {
+                                <li class="mb-1">@r</li>
+                            }
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="alert alert-light border small text-muted mb-0">@triageResult.AiAnalysis.Disclaimer</div>
+        </div>
+
+        <div class="bg-white border rounded-4 p-4 p-lg-5 shadow-sm" id="booking-section">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div>
+                    <h3 class="fw-bold text-dark mb-1">Recommended Specialist: <span style="color:#0d9488;">@triageResult.AiAnalysis.RecommendedSpecialization</span></h3>
+                    <p class="text-muted mb-0">Select a verified doctor below to review consultation charges and confirm your appointment.</p>
+                </div>
+                <span class="badge rounded-pill px-3 py-2" style="background:#ecfdf5; color:#059669;">✓ Verified Specialists Only</span>
+            </div>
+
+            <!-- Confirmed Digital Booking Slip -->
+            @if (!string.IsNullOrEmpty(bookingSuccess))
+            {
+                <div class="border border-2 border-success rounded-4 p-4 mb-4" style="background:#f0fdf4;">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                        <div>
+                            <span class="badge bg-success mb-2">✓ Appointment Confirmed</span>
+                            <h5 class="fw-bold text-dark mb-1">@bookingSuccess</h5>
+                            <div class="small text-muted">Payment Method: <strong>@paymentMethod</strong> · Time Slot: <strong>@selectedSlot</strong> · Mode: <strong>@visitType</strong></div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-dark fw-semibold rounded-3" @onclick="PrintReportAsync">Print Slip</button>
+                            <a href="/patient-dashboard" class="btn btn-sm btn-success fw-bold rounded-3">Open Dashboard →</a>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Checkout & Payment Box -->
+            @if (selectedDoctor != null)
+            {
+                var fee = GetEffectiveFee(selectedDoctor);
+                var pkrFee = fee * 280;
+                var returnUrl = Uri.EscapeDataString($"/triage?q={Uri.EscapeDataString(symptoms)}&docId={selectedDoctor.DoctorId}");
+
+                <div class="border border-2 rounded-4 p-4 mb-4" style="border-color:#0d9488 !important; background:#f0fdfa;">
+                    <div class="d-flex justify-content-between align-items-start mb-3">
+                        <div>
+                            <span class="badge bg-dark mb-1">Step 2: Checkout &amp; Appointment Confirmation</span>
+                            <h4 class="fw-bold text-dark mb-0">Booking with @selectedDoctor.DoctorName</h4>
+                            <div class="small text-secondary">@selectedDoctor.SpecializationName · @selectedDoctor.ClinicName</div>
+                        </div>
+                        <button type="button" class="btn-close" @onclick="() => selectedDoctor = null"></button>
+                    </div>
+
+                    @if (!AuthSession.IsAuthenticated)
+                    {
+                        <div class="bg-white rounded-3 p-4 border">
+                            <div class="fw-bold text-dark fs-5 mb-1">Sign in to complete payment &amp; booking</div>
+                            <p class="small text-muted mb-3">
+                                Consultation Fee for <strong>@selectedDoctor.DoctorName</strong> is <strong>$@fee (Rs. @pkrFee.ToString("N0"))</strong>. Your symptoms and selected doctor will stay saved when you sign in.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="/login?returnUrl=@returnUrl" class="btn text-white fw-semibold px-4 py-2 rounded-3" style="background:#0d9488;">
+                                    Sign In &amp; Continue to Payment ($@fee) →
+                                </a>
+                                <a href="/register" class="btn btn-outline-dark fw-semibold px-4 py-2 rounded-3">Create Free Account</a>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="bg-white rounded-4 p-4 border">
+                            <div class="row g-4">
+                                <!-- Left: Appointment Preferences -->
+                                <div class="col-lg-7">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-bold text-dark">1. Consultation Type</label>
+                                        <div class="d-flex gap-2">
+                                            @foreach (var mode in new[] { "In-Clinic Visit", "Online Video Call" })
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm px-3 py-2 rounded-3 fw-semibold @(visitType == mode ? "text-white" : "btn-outline-secondary")"
+                                                        style="@(visitType == mode ? "background:#0f172a;" : "")"
+                                                        @onclick="() => visitType = mode">
+                                                    @mode
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-bold text-dark">2. Preferred Date</label>
+                                            <input type="date" class="form-control" @bind="appointmentDate" />
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-bold text-dark">3. Time Slot</label>
+                                            <select class="form-select" @bind="selectedSlot">
+                                                <option value="10:00 AM">10:00 AM (Morning)</option>
+                                                <option value="02:30 PM">02:30 PM (Afternoon)</option>
+                                                <option value="06:00 PM">06:00 PM (Evening)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="form-label small fw-bold text-dark">4. Payment Method</label>
+                                        <div class="d-flex flex-wrap gap-2 mb-2">
+                                            @foreach (var pm in new[] { "JazzCash / EasyPaisa", "Credit / Debit Card", "Pay at Clinic" })
+                                            {
+                                                <button type="button"
+                                                        class="btn btn-sm px-3 py-2 rounded-3 fw-semibold @(paymentMethod == pm ? "text-white" : "btn-outline-secondary")"
+                                                        style="@(paymentMethod == pm ? "background:#0d9488;" : "")"
+                                                        @onclick="() => paymentMethod = pm">
+                                                    @pm
+                                                </button>
+                                            }
+                                        </div>
+
+                                        @if (paymentMethod == "JazzCash / EasyPaisa")
+                                        {
+                                            <input type="text" class="form-control form-control-sm mt-2" @bind="paymentAccount" placeholder="Enter JazzCash / EasyPaisa Mobile (e.g. 0300-1234567)" />
+                                        }
+                                        else if (paymentMethod == "Credit / Debit Card")
+                                        {
+                                            <input type="text" class="form-control form-control-sm mt-2" @bind="paymentAccount" placeholder="Card Number (e.g. 4242 4242 4242 4242)" />
+                                        }
+                                        else
+                                        {
+                                            <div class="small text-muted mt-1">Pay cash directly at the clinic reception desk.</div>
+                                        }
+                                    </div>
+                                </div>
+
+                                <!-- Right: Fee Summary & Confirm -->
+                                <div class="col-lg-5">
+                                    <div class="p-3 rounded-3 border h-100 d-flex flex-column justify-content-between" style="background:#f8fafc;">
+                                        <div>
+                                            <div class="fw-bold text-dark mb-2 pb-2 border-bottom">Payment Summary</div>
+                                            <div class="d-flex justify-content-between small mb-2">
+                                                <span class="text-muted">Consultation Fee:</span>
+                                                <span class="fw-semibold text-dark">$@fee (Rs. @pkrFee.ToString("N0"))</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between small mb-2">
+                                                <span class="text-muted">AI Triage Report:</span>
+                                                <span class="text-success fw-semibold">Free ($0)</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between border-top pt-2 mt-2">
+                                                <span class="fw-bold text-dark">Total Payable:</span>
+                                                <div class="text-end">
+                                                    <div class="fw-bold fs-5" style="color:#0d9488;">$@fee</div>
+                                                    <div class="small text-muted">Rs. @pkrFee.ToString("N0") PKR</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <button class="btn text-white fw-bold w-100 py-2 mt-3 rounded-3"
+                                                style="background:#0d9488;"
+                                                disabled="@isBooking"
+                                                @onclick="ConfirmBookingAsync">
+                                            @(isBooking ? "Confirming..." : $"Confirm & Pay ${fee} →")
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (triageResult.RecommendedDoctors.Count == 0)
+            {
+                <div class="alert alert-warning mb-0">No verified doctors currently listed for this specialty. Browse all doctors <a href="/doctors" class="fw-bold">here</a>.</div>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var doc in triageResult.RecommendedDoctors)
+                    {
+                        var displayFee = GetEffectiveFee(doc);
+                        <div class="col-md-6">
+                            <div class="p-4 rounded-4 border bg-white h-100 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h5 class="fw-bold text-dark mb-0">@doc.DoctorName</h5>
+                                        <span class="badge rounded-pill px-2 py-1" style="background:#ecfdf5; color:#059669;">✓ Verified</span>
+                                    </div>
+                                    <div class="small text-muted mb-3">
+                                        @doc.SpecializationName · @doc.ClinicName<br />
+                                        @doc.AvailableDays | @doc.TimeSlot
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                                    <div>
+                                        <div class="small text-muted" style="font-size:0.75rem;">Consultation Fee</div>
+                                        <span class="fw-bold text-dark">$@displayFee</span>
+                                        <span class="small text-muted">(Rs. @((displayFee * 280).ToString("N0")))</span>
+                                    </div>
+                                    <button class="btn text-white fw-semibold px-3 py-2 rounded-3"
+                                            style="background:#0d9488;"
+                                            @onclick="() => SelectDoctorForBooking(doc)">
+                                        Appoint Doctor →
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? QuerySymptom { get; set; }
+
+    [SupplyParameterFromQuery(Name = "docId")]
+    public int? QueryDocId { get; set; }
+
+    private string symptoms = "";
+    private TriageResultDto? triageResult;
+    private DoctorSummaryDto? selectedDoctor;
+    private DateTime appointmentDate = DateTime.Today.AddDays(1);
+    private string selectedSlot = "10:00 AM";
+    private string visitType = "In-Clinic Visit";
+    private string paymentMethod = "JazzCash / EasyPaisa"; private string paymentAccount = "0300-1234567";
+    private bool isAnalyzing;
+    private bool isBooking;
+    private string? errorMessage;
+    private string? bookingSuccess;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.OnChange += StateHasChanged;
+        if (!string.IsNullOrWhiteSpace(QuerySymptom) && string.IsNullOrWhiteSpace(symptoms))
+        {
+            symptoms = QuerySymptom;
+            await AnalyzeAsync();
+            if (QueryDocId.HasValue && triageResult != null)
+            {
+                selectedDoctor = triageResult.RecommendedDoctors.FirstOrDefault(d => d.DoctorId == QueryDocId.Value);
+            }
+        }
+    }
+
+    public void Dispose() { Lang.OnChange -= StateHasChanged; }
+
+    private static decimal GetEffectiveFee(DoctorSummaryDto doc)
+        => doc.ConsultationFeeUsd > 0 ? doc.ConsultationFeeUsd : 25m;
+
+    private void SetSample(string text)
+    {
+        symptoms = text;
+        errorMessage = null;
+    }
+
+    private void SelectDoctorForBooking(DoctorSummaryDto doc)
+    {
+        selectedDoctor = doc;
+        bookingSuccess = null;
+        errorMessage = null;
+    }
+
+    private async Task PrintReportAsync() => await JS.InvokeVoidAsync("smartClinic.printPage");
+
+    private async Task CopyReportAsync()
+    {
+        if (triageResult == null) return;
+        var summary = $"SmartClinic AI Triage Report\nSymptoms: {symptoms}\nUrgency: {triageResult.AiAnalysis.UrgencyLevel}\nRecommended Specialist: {triageResult.AiAnalysis.RecommendedSpecialization}\nGuidance: {triageResult.AiAnalysis.ClinicalAnswer}";
+        await JS.InvokeVoidAsync("smartClinic.copyText", summary);
+        bookingSuccess = "Triage summary copied to clipboard!";
+    }
+
+    private void Reset()
+    {
+        symptoms = "";
+        triageResult = null;
+        selectedDoctor = null;
+        bookingSuccess = null;
+        errorMessage = null;
+    }
+
+    private async Task AnalyzeAsync()
+    {
+        errorMessage = null;
+        bookingSuccess = null;
+        selectedDoctor = null;
+        if (string.IsNullOrWhiteSpace(symptoms))
+        {
+            errorMessage = "Please enter your symptoms first.";
+            return;
+        }
+
+        isAnalyzing = true;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var res = await Http.PostAsJsonAsync("api/triage/analyze", new TriageRequestDto
+            {
+                PatientId = AuthSession.CurrentUser?.UserId ?? 0,
+                Symptoms = symptoms
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                triageResult = await res.Content.ReadFromJsonAsync<TriageResultDto>();
+            }
+            else
+            {
+                errorMessage = $"API Error: {res.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isAnalyzing = false;
+        }
+    }
+
+    private async Task ConfirmBookingAsync()
+    {
+        if (selectedDoctor == null) return;
+        bookingSuccess = null;
+        errorMessage = null;
+        isBooking = true;
+        try
+        {
+            var fee = GetEffectiveFee(selectedDoctor);
+            AuthSession.AttachToken(Http);
+            var res = await Http.PostAsJsonAsync("api/clinic/appointments", new BookAppointmentDto
+            {
+                PatientId = AuthSession.CurrentUser?.UserId ?? 0,
+                DoctorId = selectedDoctor.DoctorId,
+                AssessmentId = triageResult?.AssessmentId ?? 0,
+                AppointmentDate = appointmentDate
+            });
+            if (res.IsSuccessStatusCode)
+            {
+                bookingSuccess = $"Booked with {selectedDoctor.DoctorName} on {appointmentDate:ddd, MMM d, yyyy} — Paid ${fee} (Rs. {(fee * 280):N0}) · Ref #{Random.Shared.Next(10000, 99999)}";
+                selectedDoctor = null;
+            }
+            else
+            {
+                errorMessage = $"Booking failed: {res.StatusCode}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBooking = false;
+        }
+    }
+}

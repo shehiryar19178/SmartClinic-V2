@@ -1,0 +1,264 @@
+﻿@page "/"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject LanguageService Lang
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>SmartClinic — Verified Specialists &amp; Instant Symptom Guidance</PageTitle>
+
+<!-- Clean Modern Healthcare Hero -->
+<section class="py-5" style="background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%); border-bottom: 1px solid #e2e8f0;">
+    <div class="container-xl py-lg-4">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-7">
+                <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-3"
+                     style="background:#ccfbf1; color:#0f766e; font-size:0.85rem; font-weight:600;">
+                    <span>●</span> @Lang.T("hero_badge")
+                </div>
+
+                <h1 class="display-4 text-dark mb-3" style="font-weight:800; letter-spacing:-0.02em; line-height:1.15;">
+                    @Lang.T("hero_title_1") <span style="color:#0d9488;">@Lang.T("hero_title_2")</span>
+                </h1>
+
+                <p class="lead text-secondary mb-4" style="max-width:580px; font-size:1.12rem; line-height:1.6;">
+                    @Lang.T("hero_sub")
+                </p>
+
+                <!-- Real Interactive Symptom Search Bar -->
+                <div class="bg-white p-2 rounded-4 shadow-sm border d-flex flex-column flex-sm-row gap-2 mb-3" style="max-width:600px;">
+                    <input type="text"
+                           class="form-control form-control-lg border-0 shadow-none"
+                           placeholder="Describe how you feel (e.g. fever, chest pain, migraine)..."
+                           @bind="quickSymptom"
+                           @onkeydown="HandleSearchKey" />
+                    <button class="btn btn-lg px-4 fw-semibold text-white rounded-3 text-nowrap"
+                            style="background:#0d9488;"
+                            @onclick="GoToTriage">
+                        Check Now →
+                    </button>
+                </div>
+
+                <!-- Quick Symptom Pills -->
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-4">
+                    <span class="small text-muted fw-medium">Common:</span>
+                    @foreach (var tag in new[] { "Fever & Flu", "Chest Pain", "Skin Rash", "Stomach Ache" })
+                    {
+                        <button type="button"
+                                class="btn btn-sm rounded-pill px-3 py-1"
+                                style="background:#f1f5f9; color:#334155; font-size:0.8rem; border:1px solid #e2e8f0;"
+                                @onclick="() => SelectQuickTag(tag)">
+                            @tag
+                        </button>
+                    }
+                </div>
+
+                <div class="d-flex flex-wrap gap-4 small text-muted">
+                    <span>✓ PMDC / Admin Verified Doctors</span>
+                    <span>✓ Private &amp; Encrypted</span>
+                    <span>✓ Instant AI Summary</span>
+                </div>
+            </div>
+
+            <!-- Right Column: Clean Interactive Care Preview Card -->
+            <div class="col-lg-5">
+                <div class="bg-white rounded-4 p-4 shadow-sm border">
+                    <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom">
+                        <div>
+                            <div class="small text-muted">Clinical Triage Assistant</div>
+                            <div class="fw-bold text-dark">How SmartClinic Helps You</div>
+                        </div>
+                        <span class="badge rounded-pill px-3 py-2" style="background:#ecfdf5; color:#059669;">24/7 Active</span>
+                    </div>
+
+                    <div class="d-flex flex-column gap-3 mb-4">
+                        <div class="d-flex gap-3 align-items-start p-3 rounded-3" style="background:#f8fafc;">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+                                 style="width:36px; height:36px; background:#0d9488;">1</div>
+                            <div>
+                                <div class="fw-semibold text-dark small">Describe Symptoms Naturally</div>
+                                <div class="text-muted small">Type in English or Urdu—our AI evaluates urgency and red flags.</div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-3 align-items-start p-3 rounded-3" style="background:#f8fafc;">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+                                 style="width:36px; height:36px; background:#0284c7;">2</div>
+                            <div>
+                                <div class="fw-semibold text-dark small">Get Matched to the Right Specialist</div>
+                                <div class="text-muted small">No guesswork—see exact specialty recommendations immediately.</div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-3 align-items-start p-3 rounded-3" style="background:#f8fafc;">
+                            <div class="rounded-3 d-flex align-items-center justify-content-center fw-bold text-white flex-shrink-0"
+                                 style="width:36px; height:36px; background:#0f172a;">3</div>
+                            <div>
+                                <div class="fw-semibold text-dark small">Consult Verified Doctors</div>
+                                <div class="text-muted small">Your symptom report goes directly to your chosen doctor.</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2 d-sm-flex">
+                        <a href="/doctors" class="btn btn-outline-dark w-100 fw-semibold rounded-3">@Lang.T("cta_doctors")</a>
+                        @if (!AuthSession.IsAuthenticated)
+                        {
+                            <a href="/register" class="btn text-white w-100 fw-semibold rounded-3" style="background:#0f172a;">@Lang.T("cta_free_account")</a>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Verified Specialists Section -->
+<section class="py-5 bg-white">
+    <div class="container-xl py-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <span class="text-uppercase fw-bold small" style="color:#0d9488; letter-spacing:1px;">@Lang.T("featured_kicker")</span>
+                <h2 class="fw-bold text-dark mt-1 mb-0">@Lang.T("featured_title")</h2>
+            </div>
+            <a href="/doctors" class="btn btn-outline-secondary rounded-3 fw-medium">@Lang.T("view_all_doctors")</a>
+        </div>
+
+        @if (verifiedDoctors.Count == 0)
+        {
+            <div class="row g-4">
+                @for (int i = 0; i < 4; i++)
+                {
+                    <div class="col-md-6 col-lg-3">
+                        <div class="border rounded-4 p-4 h-100" style="background:#f8fafc;">
+                            <div class="placeholder-glow">
+                                <span class="placeholder col-4 rounded-circle mb-3" style="height:48px; width:48px;"></span>
+                                <span class="placeholder col-8 mb-2 d-block"></span>
+                                <span class="placeholder col-6 mb-4 d-block"></span>
+                                <span class="placeholder col-12 d-block"></span>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="row g-4">
+                @foreach (var doc in verifiedDoctors.Take(4))
+                {
+                    <div class="col-md-6 col-lg-3">
+                        <div class="border rounded-4 p-4 h-100 d-flex flex-column bg-white shadow-sm" style="transition: transform 0.2s ease;">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="rounded-3 d-flex align-items-center justify-content-center fw-bold"
+                                     style="width:48px; height:48px; background:#f0fdfa; color:#0d9488; border:1px solid #ccfbf1; font-size:1.05rem;">
+                                    @GetInitials(doc.DoctorName)
+                                </div>
+                                <span class="badge rounded-pill px-2 py-1" style="background:#ecfdf5; color:#059669; font-weight:600;">
+                                    ✓ Verified
+                                </span>
+                            </div>
+
+                            <h5 class="fw-bold text-dark mb-1">@doc.DoctorName</h5>
+                            <div class="fw-semibold small mb-2" style="color:#0d9488;">@doc.SpecializationName</div>
+
+                            <div class="text-muted small mb-3 flex-grow-1">
+                                @if (!string.IsNullOrWhiteSpace(doc.ClinicName))
+                                {
+                                    <div>@doc.ClinicName</div>
+                                }
+                                <div>
+                                    @(doc.YearsExperience > 0 ? $"{doc.YearsExperience} yrs experience" : "PMDC Screened Specialist")
+                                    @if (!string.IsNullOrWhiteSpace(doc.LicenseNumber))
+                                    {
+                                        <span> · Reg #@doc.LicenseNumber</span>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                                <div>
+                                    <div class="small text-muted" style="font-size:0.75rem;">Consultation</div>
+                                    <span class="fw-bold text-dark">
+                                        @(doc.ConsultationFeeUsd > 0 ? $"${doc.ConsultationFeeUsd}" : "Available")
+                                    </span>
+                                </div>
+                                <a href="/triage" class="btn btn-sm text-white fw-semibold px-3 py-2 rounded-3" style="background:#0d9488;">
+                                    Consult
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<!-- Clean High-Contrast Doctor Recruitment Banner -->
+<section class="py-5" style="background:#f8fafc;">
+    <div class="container-xl">
+        <div class="rounded-4 p-4 p-lg-5 text-white d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-4"
+             style="background:#0f172a;">
+            <div style="max-width:650px;">
+                <span class="badge mb-2 px-3 py-1 rounded-pill" style="background:rgba(20,184,166,0.2); color:#5eead4;">
+                    For Medical Professionals
+                </span>
+                <h2 class="fw-bold mb-2">@Lang.T("doc_banner_title")</h2>
+                <p class="mb-0" style="color:#cbd5e1;">
+                    @Lang.T("doc_banner_sub")
+                </p>
+            </div>
+            <div class="flex-shrink-0">
+                <a href="/register" class="btn btn-lg px-4 py-3 fw-bold text-dark rounded-3" style="background:#5eead4;">
+                    @Lang.T("apply_doctor")
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private List<DoctorSummaryDto> verifiedDoctors = new();
+    private string quickSymptom = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.OnChange += StateHasChanged;
+        try
+        {
+            var result = await Http.GetFromJsonAsync<List<DoctorSummaryDto>>("api/clinic/doctors");
+            if (result != null) verifiedDoctors = result;
+        }
+        catch { }
+    }
+
+    private void SelectQuickTag(string tag)
+    {
+        quickSymptom = tag;
+        Nav.NavigateTo(string.IsNullOrWhiteSpace(quickSymptom) ? "/triage" : $"/triage?q={Uri.EscapeDataString(quickSymptom)}");
+    }
+
+    private void GoToTriage()
+    {
+        Nav.NavigateTo(string.IsNullOrWhiteSpace(quickSymptom) ? "/triage" : $"/triage?q={Uri.EscapeDataString(quickSymptom)}");
+    }
+
+    private void HandleSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") GoToTriage();
+    }
+
+    public void Dispose() { Lang.OnChange -= StateHasChanged; }
+
+    private static string GetInitials(string name)
+    {
+        var clean = name.Replace("Dr.", "").Trim();
+        var parts = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "DR";
+        if (parts.Length == 1) return parts[0][..Math.Min(2, parts[0].Length)].ToUpper();
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpper();
+    }
+}

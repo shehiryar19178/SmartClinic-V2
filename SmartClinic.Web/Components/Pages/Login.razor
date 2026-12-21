@@ -1,68 +1,111 @@
 ﻿@page "/login"
-@rendermode InteractiveServer
 @using SmartClinic.Shared.DTOs
 @using SmartClinic.Web.Services
 @inject HttpClient Http
 @inject AuthSessionService AuthSession
-
-if (AuthSession.CurrentUser?.Role == "Patient")
-{
-    Navigation.NavigateTo("/my-reports");
-}
-else if (AuthSession.CurrentUser?.Role == "Doctor")
-{
-    Navigation.NavigateTo("/doctor-dashboard"); // replace with your actual doctor dashboard route
-}
-else
-{
-    Navigation.NavigateTo("/");
-}
-
 @inject NavigationManager Nav
+@inject LanguageService Lang
+@implements IDisposable
 
-<PageTitle>Sign In - Smart Clinic AI</PageTitle>
+<PageTitle>Sign In — SmartClinic</PageTitle>
 
-<div class="container py-5" style="max-width: 460px;">
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="p-4 text-white" style="background: linear-gradient(135deg, #0f172a, #115e59);">
-            <h3 class="fw-bold mb-1">Sign In</h3>
-            <p class="mb-0 small opacity-75">Access Smart Clinic AI as a Patient or Doctor</p>
-        </div>
-        <div class="card-body p-4">
-            @if (!string.IsNullOrEmpty(errorMessage))
-            {
-                <div class="alert alert-danger rounded-3 py-2 small">@errorMessage</div>
-            }
-
-            <div class="mb-3">
-                <label class="form-label small fw-semibold text-muted">Email Address</label>
-                <input type="email" class="form-control rounded-3" placeholder="you@example.com" @bind="email" />
+<div class="py-5 d-flex align-items-center" style="background:#f8fafc; min-height:84vh;">
+    <div class="container">
+        <div class="mx-auto" style="max-width:440px;">
+            <div class="text-center mb-4">
+                <a href="/" class="text-decoration-none d-inline-flex align-items-center gap-2 mb-2">
+                    <span class="rounded-3 d-inline-flex align-items-center justify-content-center fw-bold text-white"
+                          style="width:34px; height:34px; background:#0d9488;">+</span>
+                    <span class="fw-bold fs-4 text-dark">SmartClinic</span>
+                </a>
+                <h1 class="h3 fw-bold text-dark mb-1">Welcome back</h1>
+                <p class="text-muted small mb-0">Sign in to manage appointments and medical records</p>
             </div>
 
-            <div class="mb-4">
-                <label class="form-label small fw-semibold text-muted">Password</label>
-                <input type="password" class="form-control rounded-3" placeholder="••••••••" @bind="password" />
+            <div class="bg-white border rounded-4 p-4 p-sm-5 shadow-sm">
+                @if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                {
+                    <div class="py-2 px-3 mb-3 small rounded-3 fw-medium"
+                         style="background:#f0fdfa; color:#0f766e; border:1px solid #ccfbf1;">
+                        ✓ Sign in to complete your doctor appointment
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">@errorMessage</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-dark">Email address</label>
+                    <input class="form-control form-control-lg rounded-3 fs-6"
+                           type="email"
+                           @bind="email"
+                           placeholder="name@example.com" />
+                </div>
+
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label small fw-semibold text-dark mb-0">Password</label>
+                        <button type="button"
+                                class="btn btn-link btn-sm p-0 text-decoration-none text-muted"
+                                @onclick="() => showPassword = !showPassword">
+                            @(showPassword ? "Hide" : "Show")
+                        </button>
+                    </div>
+                    <input class="form-control form-control-lg rounded-3 fs-6"
+                           type="@(showPassword ? "text" : "password")"
+                           @bind="password"
+                           placeholder="••••••••" />
+                </div>
+
+                <button class="btn btn-lg text-white fw-semibold w-100 rounded-3 fs-6 py-2.5"
+                        style="background:#0f172a;"
+                        @onclick="HandleLogin"
+                        disabled="@isLoading">
+                    @(isLoading ? "Signing in..." : "Continue")
+                </button>
+
+                <div class="text-center mt-4 pt-3 border-top">
+                    <span class="small text-muted">Don't have an account?</span>
+                    <a href="@(string.IsNullOrWhiteSpace(ReturnUrl) ? "/register" : $"/register?returnUrl={Uri.EscapeDataString(ReturnUrl)}")"
+                       class="small fw-semibold text-decoration-none ms-1"
+                       style="color:#0d9488;">Create account</a>
+                </div>
             </div>
 
-            <button class="btn w-100 text-white fw-semibold rounded-pill py-2 mb-3"
-                    style="background-color: #0d9488;"
-                    disabled="@isSubmitting"
-                    @onclick="HandleLogin">
-                @(isSubmitting ? "Signing in..." : "Sign In")
-            </button>
-
-            <div class="text-center small text-muted">
-                New patient? <a href="register" class="text-decoration-none fw-semibold" style="color: #0d9488;">Create an account</a>
+            <!-- Subtle 1-Line Demo Quick Fill -->
+            <div class="text-center mt-3">
+                <span class="small text-muted me-2">Quick fill:</span>
+                <button type="button" class="btn btn-link btn-sm text-secondary p-0 me-2" @onclick='() => FillDemo("patient@smartclinic.com", "123456")'>Patient</button>
+                <span class="text-muted">·</span>
+                <button type="button" class="btn btn-link btn-sm text-secondary p-0 mx-2" @onclick='() => FillDemo("sarah@smartclinic.com", "123456")'>Doctor</button>
+                <span class="text-muted">·</span>
+                <button type="button" class="btn btn-link btn-sm text-secondary p-0 ms-2" @onclick='() => FillDemo("admin@smartclinic.com", "Admin@123!")'>Admin</button>
             </div>
         </div>
     </div>
 </div>
 
 @code {
-    private string email = string.Empty;
-    private string password = string.Empty;
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string email = "";
+    private string password = "";
     private string? errorMessage;
-    private bool isSubmitting;
+    private bool isLoading;
+    private bool showPassword;
+
+    protected override void OnInitialized() { Lang.OnChange += StateHasChanged; }
+    public void Dispose() { Lang.OnChange -= StateHasChanged; }
+
+    private void FillDemo(string e, string p)
+    {
+        email = e;
+        password = p;
+        errorMessage = null;
+    }
 
     private async Task HandleLogin()
     {
@@ -73,35 +116,36 @@ else
             return;
         }
 
-        isSubmitting = true;
+        isLoading = true;
         try
         {
-            var response = await Http.PostAsJsonAsync("api/auth/login", new LoginDto
+            var res = await Http.PostAsJsonAsync("api/auth/login", new LoginDto { Email = email, Password = password });
+            if (res.IsSuccessStatusCode)
             {
-                Email = email,
-                Password = password
-            });
-
-            if (response.IsSuccessStatusCode)
-            {
-                var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
+                var auth = await res.Content.ReadFromJsonAsync<AuthResponseDto>();
                 if (auth != null)
                 {
                     AuthSession.SetUser(auth);
-                    Nav.NavigateTo(auth.Role == "Doctor" || auth.Role == "Admin" ? "/doctor-dashboard" : "/");
+                    if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                        Nav.NavigateTo(ReturnUrl);
+                    else if (auth.Role == "Admin")
+                        Nav.NavigateTo("/admin");
+                    else if (auth.Role == "Doctor")
+                        Nav.NavigateTo("/doctor-dashboard");
+                    else
+                        Nav.NavigateTo("/patient-dashboard");
                     return;
                 }
             }
-
             errorMessage = "Invalid email or password.";
         }
         catch (Exception ex)
         {
-            errorMessage = $"Login error: {ex.Message}";
+            errorMessage = $"Could not reach API server: {ex.Message}";
         }
         finally
         {
-            isSubmitting = false;
+            isLoading = false;
         }
     }
 }

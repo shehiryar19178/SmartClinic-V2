@@ -3,11 +3,42 @@
 @using System.Text.Json
 @using SmartClinic.Shared.Models
 @using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
 @inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject IJSRuntime JS
 
 <PageTitle>Doctor Pre-Consultation Portal</PageTitle>
 
 <div class="container-fluid py-3" style="max-width: 100%;">
+    @if (AuthSession.IsDoctor && !AuthSession.IsApprovedDoctor)
+{
+    <div class="container-xl py-5">
+        <div class="sc-card p-5 text-center mx-auto" style="max-width:680px;">
+            <div class="fs-1 mb-3">⏳</div>
+            <h2 class="fw-bold mb-2">Account Status: @AuthSession.CurrentUser?.VerificationStatus</h2>
+            <p class="text-muted fs-5 mb-3">Your medical license is awaiting Admin approval. Your profile is hidden from patients until verified.</p>
+            @if (!string.IsNullOrEmpty(AuthSession.CurrentUser?.VerificationNotes))
+            {
+                <div class="alert alert-light border small mb-4"><strong>Admin Note:</strong> @AuthSession.CurrentUser.VerificationNotes</div>
+            }
+            <a href="/help" class="btn sc-btn-outline px-4">Verification Guide</a>
+        </div>
+    </div>
+}
+else if (!AuthSession.IsDoctor && !AuthSession.IsAdmin)
+    {
+        <div class="pro-card p-5 text-center mx-auto my-4" style="max-width: 560px;">
+            <div class="fs-1 mb-3">👨‍⚕️</div>
+            <h3 class="fw-bold mb-2">Doctor Access Required</h3>
+            <p class="text-muted mb-4">
+                Please sign in with a verified Doctor account (e.g., <code>sarah@smartclinic.com</code>) to access patient pre-consultation briefs and clinical audits.
+            </p>
+            <a href="login" class="btn btn-analyze px-4 rounded-pill">Sign In as Doctor</a>
+        </div>
+    }
+    else
+    {
 
     <!-- Executive Header -->
     <div class="hero-banner mb-4">
@@ -24,16 +55,12 @@
                 </p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-outline-light fw-semibold rounded-pill px-3"
-                   href="http://localhost:5019/api/clinic/audit-export?onlyFlagged=true"
-                   target="_blank">
+                <button class="btn btn-outline-light fw-semibold rounded-pill px-3" @onclick="() => DownloadCsvAsync(true)">
                     Export Flagged (CSV)
-                </a>
-                <a class="btn btn-outline-light fw-semibold rounded-pill px-3"
-                   href="http://localhost:5019/api/clinic/audit-export"
-                   target="_blank">
+                </button>
+                <button class="btn btn-outline-light fw-semibold rounded-pill px-3" @onclick="() => DownloadCsvAsync(false)">
                     Export All Audited (CSV)
-                </a>
+                </button>
                 <button class="btn btn-light fw-semibold rounded-pill px-4" @onclick="LoadDashboardAsync">
                     Refresh Data
                 </button>
@@ -306,6 +333,7 @@
             </div>
         }
     }
+    }
 </div>
 
 @code {
@@ -330,7 +358,31 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadDashboardAsync();
+        if (AuthSession.IsApprovedDoctor || AuthSession.IsAdmin)
+        {
+            AuthSession.AttachToken(Http);
+            await LoadDashboardAsync();
+        }
+        else
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task DownloadCsvAsync(bool onlyFlagged)
+    {
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var url = onlyFlagged ? "api/clinic/audit-export?onlyFlagged=true" : "api/clinic/audit-export";
+            var bytes = await Http.GetByteArrayAsync(url);
+            var fileName = onlyFlagged ? "flagged-cases-audit.csv" : "all-audited-cases.csv";
+            await JS.InvokeVoidAsync("smartClinic.downloadBase64", fileName, "text/csv;charset=utf-8", Convert.ToBase64String(bytes));
+        }
+        catch (Exception ex)
+        {
+            loadError = $"CSV export failed: {ex.Message}";
+        }
     }
 
     private async Task LoadDashboardAsync()
@@ -381,6 +433,7 @@
 
         try
         {
+            AuthSession.AttachToken(Http);
             var response = await Http.PostAsJsonAsync($"api/clinic/verify-assessment/{assessmentId}", dto);
             if (response.IsSuccessStatusCode)
             {

@@ -1,8 +1,8 @@
-﻿namespace SmartClinic.Shared.DTOs;
+namespace SmartClinic.Shared.DTOs;
 
 public class TriageRequestDto
 {
-    public int PatientId { get; set; } = 1;
+    public int PatientId { get; set; }
     public string Symptoms { get; set; } = string.Empty;
     public string Language { get; set; } = "en";
 }
@@ -37,6 +37,11 @@ public class DoctorSummaryDto
     public string SpecializationName { get; set; } = string.Empty;
     public string AvailableDays { get; set; } = string.Empty;
     public string TimeSlot { get; set; } = string.Empty;
+    public string ClinicName { get; set; } = string.Empty;
+    public string LicenseNumber { get; set; } = string.Empty;
+    public int YearsExperience { get; set; }
+    public decimal ConsultationFeeUsd { get; set; }
+    public bool IsVerified { get; set; } = true;
 }
 
 public class BookAppointmentDto
@@ -45,4 +50,11 @@ public class BookAppointmentDto
     public int DoctorId { get; set; }
     public int AssessmentId { get; set; }
     public DateTime AppointmentDate { get; set; }
+}
+
+public class SpecializationDto
+{
+    public int SpecializationId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
 }

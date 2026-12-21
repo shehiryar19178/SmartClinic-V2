@@ -1,0 +1,59 @@
+@page "/help"
+@using SmartClinic.Web.Services
+@inject LanguageService Lang
+@implements IDisposable
+
+<PageTitle>Help Center &amp; FAQs — SmartClinic AI</PageTitle>
+
+<div class="container-xl py-5">
+    <div class="text-center mb-5">
+        <span class="badge rounded-pill bg-info-subtle text-dark px-3 py-2 mb-2 fw-semibold">Help Center</span>
+        <h1 class="fw-bold display-6">@Lang.T("help_title")</h1>
+        <p class="text-muted fs-5 mx-auto" style="max-width:650px;">Everything you need to know about AI triage safety, doctor verification, and Stripe payments.</p>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="d-flex flex-column gap-3">
+                <div class="sc-card p-4">
+                    <h5 class="fw-bold mb-2">How does Doctor Verification work?</h5>
+                    <p class="text-muted mb-0">When a doctor registers, they must enter their PMDC/Medical License number, clinic details, and upload degree/license proof. Their account stays <strong>Pending</strong> and hidden from patients until an Admin reviews the credentials and clicks <strong>Approve</strong>.</p>
+                </div>
+                <div class="sc-card p-4">
+                    <h5 class="fw-bold mb-2">Is AI Triage a replacement for a real doctor?</h5>
+                    <p class="text-muted mb-0">No. SmartClinic AI provides preliminary educational triage, urgency guidance, and specialist referral. Always consult a qualified, verified physician for medical diagnosis and treatment.</p>
+                </div>
+                <div class="sc-card p-4">
+                    <h5 class="fw-bold mb-2">How is my medical data secured?</h5>
+                    <p class="text-muted mb-0">All passwords use BCrypt hashing. Protected API routes enforce server-side JWT Bearer authentication and strict role-based authorization (<code>Patient</code>, <code>Doctor</code>, <code>Admin</code>).</p>
+                </div>
+                <div class="sc-card p-4">
+                    <h5 class="fw-bold mb-2">Which payment methods are supported?</h5>
+                    <p class="text-muted mb-0">Billing uses <strong>Stripe Checkout</strong>, supporting international Visa/Mastercard across Pakistan, USA, and globally. Out-of-the-box it runs in Sandbox Mode until you paste your Stripe secret key into <code>appsettings.json</code>.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="sc-card p-4 mb-4 border-danger bg-danger-subtle">
+                <h5 class="fw-bold text-danger mb-2">Medical Emergency?</h5>
+                <p class="small mb-2">Do not wait for an appointment. Call emergency services right away:</p>
+                <ul class="small mb-0 fw-semibold">
+                    <li>Pakistan Rescue: 1122</li>
+                    <li>USA Emergency: 911</li>
+                    <li>UK Emergency: 999</li>
+                </ul>
+            </div>
+            <div class="sc-card p-4">
+                <h5 class="fw-bold mb-2">Need Support?</h5>
+                <p class="small text-muted mb-3">Our technical team is ready to assist patients, doctors, and clinic administrators.</p>
+                <div class="small fw-semibold">Email: support@smartclinic.ai</div>
+                <div class="small text-muted mt-1">Hours: Mon–Sat, 9:00 AM – 6:00 PM</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized() { Lang.OnChange += StateHasChanged; }
+    public void Dispose() { Lang.OnChange -= StateHasChanged; }
+}

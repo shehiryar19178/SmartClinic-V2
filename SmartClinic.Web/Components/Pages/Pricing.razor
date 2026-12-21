@@ -1,0 +1,181 @@
+@page "/pricing"
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject NavigationManager Nav
+@inject LanguageService Lang
+@implements IDisposable
+
+<PageTitle>Pricing &amp; Plans — SmartClinic AI</PageTitle>
+
+<div class="container-xl py-5">
+    <div class="text-center mb-5">
+        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 mb-2 fw-semibold">
+            💳 Powered by Stripe Checkout (Global USD · Visa/Mastercard)
+        </span>
+        <h1 class="fw-bold display-6">@Lang.T("pricing_title")</h1>
+        <p class="text-muted fs-5 mx-auto" style="max-width:650px;">
+            Start free. Upgrade anytime with Stripe Checkout — works worldwide including Pakistan &amp; USA.
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success rounded-3 text-center mb-4">@successMessage</div>
+    }
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger rounded-3 text-center mb-4">@errorMessage</div>
+    }
+
+    <div class="row g-4 justify-content-center mb-5">
+        <div class="col-md-4">
+            <div class="sc-card p-4 p-lg-5 h-100 d-flex flex-column">
+                <h4 class="fw-bold">Free Starter</h4>
+                <div class="display-5 fw-bold my-3">$0<span class="fs-6 text-muted fw-normal">/mo</span></div>
+                <ul class="list-unstyled text-muted flex-grow-1 d-flex flex-column gap-2 mb-4">
+                    <li>✓ AI Symptom Triage access</li>
+                    <li>✓ Verified Doctor directory</li>
+                    <li>✓ Basic appointment booking</li>
+                    <li>✓ Secure medical history</li>
+                </ul>
+                <a href="/register" class="btn sc-btn-outline w-100">Current Free Tier</a>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="sc-card p-4 p-lg-5 h-100 d-flex flex-column border-2" style="border-color:#0d9488 !important; box-shadow:0 16px 36px rgba(13,148,136,0.14);">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h4 class="fw-bold mb-0">Pro Patient</h4>
+                    <span class="badge bg-success rounded-pill">Popular</span>
+                </div>
+                <div class="display-5 fw-bold my-3" style="color:#0d9488;">$19<span class="fs-6 text-muted fw-normal">/mo</span></div>
+                <ul class="list-unstyled text-muted flex-grow-1 d-flex flex-column gap-2 mb-4">
+                    <li>✓ Unlimited AI triage &amp; reports</li>
+                    <li>✓ Priority verified specialist slots</li>
+                    <li>✓ Exportable clinical summaries</li>
+                    <li>✓ Family health profiles</li>
+                </ul>
+                <button class="btn sc-btn-primary w-100 py-2" @onclick='() => StartCheckoutAsync("Pro")' disabled="@isProcessing">
+                    @(isProcessing ? "Processing..." : "Upgrade to Pro ($19)")
+                </button>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="sc-card p-4 p-lg-5 h-100 d-flex flex-column">
+                <h4 class="fw-bold">Clinic &amp; Specialist</h4>
+                <div class="display-5 fw-bold my-3">$79<span class="fs-6 text-muted fw-normal">/mo</span></div>
+                <ul class="list-unstyled text-muted flex-grow-1 d-flex flex-column gap-2 mb-4">
+                    <li>✓ Verified Clinic badge &amp; listing</li>
+                    <li>✓ Pre-Consultation AI Dashboard</li>
+                    <li>✓ Clinical Audit &amp; CSV exports</li>
+                    <li>✓ Dedicated support</li>
+                </ul>
+                <button class="btn btn-dark w-100 py-2 rounded-3 fw-bold" @onclick='() => StartCheckoutAsync("Clinic")' disabled="@isProcessing">
+                    @(isProcessing ? "Processing..." : "Upgrade to Clinic ($79)")
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (AuthSession.IsAuthenticated && myPayments.Count > 0)
+    {
+        <div class="sc-card p-4">
+            <h4 class="fw-bold mb-3">My Billing &amp; Receipts</h4>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr><th>Plan</th><th>Amount</th><th>Provider</th><th>Status</th><th>Session ID</th><th>Date</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in myPayments)
+                        {
+                            <tr>
+                                <td class="fw-bold">@p.PlanName</td>
+                                <td>$@p.AmountUsd @p.Currency</td>
+                                <td>@p.Provider</td>
+                                <td><span class="badge bg-success">@p.Status</span></td>
+                                <td><code>@p.ProviderSessionId</code></td>
+                                <td class="small text-muted">@p.CreatedAt.ToString("MMM d, yyyy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool isProcessing;
+    private string? successMessage;
+    private string? errorMessage;
+    private List<PaymentRecordDto> myPayments = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Lang.OnChange += StateHasChanged;
+        if (AuthSession.IsAuthenticated)
+            await LoadPaymentsAsync();
+    }
+
+    public void Dispose() { Lang.OnChange -= StateHasChanged; }
+
+    private async Task LoadPaymentsAsync()
+    {
+        try
+        {
+            AuthSession.AttachToken(Http);
+            myPayments = await Http.GetFromJsonAsync<List<PaymentRecordDto>>("api/payments/my-payments") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task StartCheckoutAsync(string planName)
+    {
+        errorMessage = null;
+        successMessage = null;
+
+        if (!AuthSession.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        isProcessing = true;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var res = await Http.PostAsJsonAsync("api/payments/checkout", new CreateCheckoutDto { PlanName = planName });
+            if (res.IsSuccessStatusCode)
+            {
+                var result = await res.Content.ReadFromJsonAsync<CheckoutResultDto>();
+                if (result != null)
+                {
+                    if (!string.IsNullOrEmpty(result.RedirectUrl))
+                    {
+                        Nav.NavigateTo(result.RedirectUrl, forceLoad: true);
+                        return;
+                    }
+                    AuthSession.UpdatePlan(result.PlanName);
+                    successMessage = $"{result.Message} (Receipt Session: {result.SessionId})";
+                    await LoadPaymentsAsync();
+                }
+            }
+            else
+            {
+                errorMessage = await res.Content.ReadAsStringAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isProcessing = false;
+        }
+    }
+}

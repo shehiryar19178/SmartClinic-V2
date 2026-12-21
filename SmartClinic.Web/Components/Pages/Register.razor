@@ -1,92 +1,265 @@
 ﻿@page "/register"
-@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Forms
 @using SmartClinic.Shared.DTOs
 @using SmartClinic.Web.Services
 @inject HttpClient Http
 @inject AuthSessionService AuthSession
 @inject NavigationManager Nav
 
-<PageTitle>Create Account - Smart Clinic AI</PageTitle>
+<PageTitle>Create Account — SmartClinic</PageTitle>
 
-<div class="container py-5" style="max-width: 460px;">
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="p-4 text-white" style="background: linear-gradient(135deg, #0f172a, #115e59);">
-            <h3 class="fw-bold mb-1">Create Patient Account</h3>
-            <p class="mb-0 small opacity-75">Book appointments and track your AI triage history</p>
-        </div>
-        <div class="card-body p-4">
-            @if (!string.IsNullOrEmpty(errorMessage))
-            {
-                <div class="alert alert-danger rounded-3 py-2 small">@errorMessage</div>
-            }
-
-            <div class="mb-3">
-                <label class="form-label small fw-semibold text-muted">Full Name</label>
-                <input type="text" class="form-control rounded-3" placeholder="Ali Ahmed" @bind="fullName" />
+<div class="py-5" style="background:#f8fafc; min-height:84vh;">
+    <div class="container">
+        <div class="mx-auto" style="max-width:@(selectedRole == "Doctor" ? "640px" : "460px"); transition: max-width 0.2s ease;">
+            <div class="text-center mb-4">
+                <a href="/" class="text-decoration-none d-inline-flex align-items-center gap-2 mb-2">
+                    <span class="rounded-3 d-inline-flex align-items-center justify-content-center fw-bold text-white"
+                          style="width:34px; height:34px; background:#0d9488;">+</span>
+                    <span class="fw-bold fs-4 text-dark">SmartClinic</span>
+                </a>
+                <h1 class="h3 fw-bold text-dark mb-1">Create your account</h1>
+                <p class="text-muted small mb-0">Book verified specialists or join as a licensed practitioner</p>
             </div>
 
-            <div class="mb-3">
-                <label class="form-label small fw-semibold text-muted">Email Address</label>
-                <input type="email" class="form-control rounded-3" placeholder="you@example.com" @bind="email" />
-            </div>
+            <div class="bg-white border rounded-4 p-4 p-sm-5 shadow-sm">
+                <!-- Clean Segmented Role Toggle -->
+                <div class="p-1 rounded-3 d-flex mb-4" style="background:#f1f5f9;">
+                    <button type="button"
+                            class="btn btn-sm flex-fill py-2 fw-semibold rounded-2 @(selectedRole == "Patient" ? "bg-white text-dark shadow-sm" : "text-muted border-0")"
+                            @onclick='() => selectedRole = "Patient"'>
+                        I'm a Patient
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm flex-fill py-2 fw-semibold rounded-2 @(selectedRole == "Doctor" ? "bg-white text-dark shadow-sm" : "text-muted border-0")"
+                            @onclick='() => selectedRole = "Doctor"'>
+                        I'm a Doctor
+                    </button>
+                </div>
 
-            <div class="mb-4">
-                <label class="form-label small fw-semibold text-muted">Password (min 6 chars)</label>
-                <input type="password" class="form-control rounded-3" placeholder="••••••••" @bind="password" />
-            </div>
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger py-2 px-3 small rounded-3 mb-3">@errorMessage</div>
+                }
 
-            <button class="btn w-100 text-white fw-semibold rounded-pill py-2 mb-3"
-                    style="background-color: #0d9488;"
-                    disabled="@isSubmitting"
-                    @onclick="HandleRegister">
-                @(isSubmitting ? "Creating account..." : "Create Account")
-            </button>
+                <div class="row g-3">
+                    <div class="@(selectedRole == "Doctor" ? "col-md-6" : "col-12")">
+                        <label class="form-label small fw-semibold text-dark">Full name</label>
+                        <input class="form-control rounded-3" @bind="fullName" placeholder="@(selectedRole == "Doctor" ? "Dr. Ayesha Noor" : "Ali Ahmed")" />
+                    </div>
 
-            <div class="text-center small text-muted">
-                Already have an account? <a href="login" class="text-decoration-none fw-semibold" style="color: #0d9488;">Sign in</a>
+                    <div class="@(selectedRole == "Doctor" ? "col-md-6" : "col-12")">
+                        <label class="form-label small fw-semibold text-dark">Email address</label>
+                        <input class="form-control rounded-3" type="email" @bind="email" placeholder="name@example.com" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-dark">Password</label>
+                        <input class="form-control rounded-3" type="@(showPassword ? "text" : "password")" @bind="password" placeholder="Min. 6 characters" />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-dark">Confirm password</label>
+                        <input class="form-control rounded-3" type="@(showPassword ? "text" : "password")" @bind="confirmPassword" placeholder="Re-enter password" />
+                    </div>
+
+                    @if (selectedRole == "Doctor")
+                    {
+                        <div class="col-12 pt-2">
+                            <div class="p-3 rounded-3 small mb-1" style="background:#f8fafc; border:1px solid #e2e8f0; color:#475569;">
+                                <strong>Verification notice:</strong> Doctor accounts remain pending until an Admin verifies your PMDC/medical license.
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark">Specialty</label>
+                            <select class="form-select rounded-3" @bind="specializationId">
+                                @foreach (var s in specializations)
+                                {
+                                    <option value="@s.SpecializationId">@s.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark">PMDC / License number</label>
+                            <input class="form-control rounded-3" @bind="licenseNumber" placeholder="PMC-84921-P" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark">Hospital / Clinic</label>
+                            <input class="form-control rounded-3" @bind="clinicName" placeholder="Shifa International" />
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Experience (yrs)</label>
+                            <input class="form-control rounded-3" type="number" min="0" @bind="yearsExperience" />
+                        </div>
+
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold text-dark">Fee (USD)</label>
+                            <input class="form-control rounded-3" type="number" min="5" @bind="consultationFeeUsd" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark">Available days</label>
+                            <input class="form-control rounded-3" @bind="availableDays" placeholder="Mon-Fri" />
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-dark">Time slot</label>
+                            <input class="form-control rounded-3" @bind="timeSlot" placeholder="09:00 AM - 05:00 PM" />
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-dark">License / Degree proof (PDF, PNG, JPG · Max 5 MB)</label>
+                            <InputFile class="form-control rounded-3" OnChange="HandleFileUpload" accept=".pdf,.png,.jpg,.jpeg" />
+                            @if (!string.IsNullOrEmpty(uploadedFileName))
+                            {
+                                <div class="small text-success fw-medium mt-1">✓ Attached: @uploadedFileName</div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <button class="btn btn-lg text-white fw-semibold w-100 rounded-3 fs-6 py-2.5 mt-4"
+                        style="background:#0f172a;"
+                        @onclick="HandleRegister"
+                        disabled="@isLoading">
+                    @(isLoading ? "Creating account..." : selectedRole == "Doctor" ? "Submit for Verification" : "Create Account")
+                </button>
+
+                <div class="text-center mt-4 pt-3 border-top">
+                    <span class="small text-muted">Already have an account?</span>
+                    <a href="@(string.IsNullOrWhiteSpace(ReturnUrl) ? "/login" : $"/login?returnUrl={Uri.EscapeDataString(ReturnUrl)}")"
+                       class="small fw-semibold text-decoration-none ms-1"
+                       style="color:#0d9488;">Sign in</a>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 @code {
-    private string fullName = string.Empty;
-    private string email = string.Empty;
-    private string password = string.Empty;
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private string selectedRole = "Patient";
+    private string fullName = "";
+    private string email = "";
+    private string password = "";
+    private string confirmPassword = "";
+
+    private List<SpecializationDto> specializations = new();
+    private int specializationId = 1;
+    private string licenseNumber = "";
+    private string clinicName = "";
+    private int yearsExperience = 3;
+    private decimal consultationFeeUsd = 25m;
+    private string availableDays = "Mon-Fri";
+    private string timeSlot = "09:00 AM - 05:00 PM";
+    private string? uploadedFileName;
+    private string? uploadedBase64;
+
     private string? errorMessage;
-    private bool isSubmitting;
+    private bool isLoading;
+    private bool showPassword;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var list = await Http.GetFromJsonAsync<List<SpecializationDto>>("api/clinic/specializations");
+            if (list != null && list.Count > 0)
+            {
+                specializations = list;
+                specializationId = list[0].SpecializationId;
+            }
+        }
+        catch { }
+    }
+
+    private async Task HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        errorMessage = null;
+        var file = e.File;
+        if (file.Size > 5 * 1024 * 1024)
+        {
+            errorMessage = "File must be 5 MB or smaller.";
+            return;
+        }
+        using var ms = new MemoryStream();
+        await file.OpenReadStream(5 * 1024 * 1024).CopyToAsync(ms);
+        uploadedBase64 = Convert.ToBase64String(ms.ToArray());
+        uploadedFileName = file.Name;
+    }
 
     private async Task HandleRegister()
     {
         errorMessage = null;
         if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) || password.Length < 6)
         {
-            errorMessage = "Enter your full name, a valid email, and a password of at least 6 characters.";
+            errorMessage = "Please enter your name, valid email, and a password of at least 6 characters.";
+            return;
+        }
+        if (password != confirmPassword)
+        {
+            errorMessage = "Passwords do not match.";
             return;
         }
 
-        isSubmitting = true;
+        isLoading = true;
         try
         {
-            var response = await Http.PostAsJsonAsync("api/auth/register", new RegisterDto
+            HttpResponseMessage res;
+            if (selectedRole == "Doctor")
             {
-                FullName = fullName,
-                Email = email,
-                Password = password
-            });
+                if (string.IsNullOrWhiteSpace(licenseNumber) || string.IsNullOrWhiteSpace(clinicName))
+                {
+                    errorMessage = "License number and hospital/clinic name are required for doctors.";
+                    return;
+                }
+                res = await Http.PostAsJsonAsync("api/auth/register-doctor", new RegisterDoctorDto
+                {
+                    FullName = fullName,
+                    Email = email,
+                    Password = password,
+                    SpecializationId = specializationId,
+                    LicenseNumber = licenseNumber,
+                    ClinicName = clinicName,
+                    YearsExperience = yearsExperience,
+                    ConsultationFeeUsd = consultationFeeUsd,
+                    AvailableDays = availableDays,
+                    TimeSlot = timeSlot,
+                    DocumentFileName = uploadedFileName,
+                    DocumentBase64 = uploadedBase64
+                });
+            }
+            else
+            {
+                res = await Http.PostAsJsonAsync("api/auth/register", new RegisterDto
+                {
+                    FullName = fullName,
+                    Email = email,
+                    Password = password
+                });
+            }
 
-            if (response.IsSuccessStatusCode)
+            if (res.IsSuccessStatusCode)
             {
-                var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>();
+                var auth = await res.Content.ReadFromJsonAsync<AuthResponseDto>();
                 if (auth != null)
                 {
                     AuthSession.SetUser(auth);
-                    Nav.NavigateTo("/");
+                    if (!string.IsNullOrWhiteSpace(ReturnUrl))
+                        Nav.NavigateTo(ReturnUrl);
+                    else if (auth.Role == "Doctor")
+                        Nav.NavigateTo("/doctor-dashboard");
+                    else
+                        Nav.NavigateTo("/patient-dashboard");
                     return;
                 }
             }
-
-            errorMessage = "Could not create account. Email may already be registered.";
+            errorMessage = await res.Content.ReadAsStringAsync();
         }
         catch (Exception ex)
         {
@@ -94,7 +267,7 @@
         }
         finally
         {
-            isSubmitting = false;
+            isLoading = false;
         }
     }
 }

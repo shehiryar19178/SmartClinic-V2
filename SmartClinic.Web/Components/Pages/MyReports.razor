@@ -1,0 +1,335 @@
+@page "/my-reports"
+@rendermode InteractiveServer
+@using SmartClinic.Shared.DTOs
+@using SmartClinic.Web.Services
+@inject HttpClient Http
+@inject AuthSessionService AuthSession
+@inject NavigationManager Nav
+
+<PageTitle>My Reports &amp; History - Smart Clinic AI</PageTitle>
+
+<div class="container-fluid py-3" style="max-width: 100%;">
+    @if (!AuthSession.IsAuthenticated || AuthSession.CurrentUser == null)
+    {
+        <div class="pro-card p-5 text-center mx-auto my-4" style="max-width: 560px;">
+            <div class="fs-1 mb-3">🔒</div>
+            <h3 class="fw-bold mb-2">Sign In to View Your Health History</h3>
+            <p class="text-muted mb-4">
+                Access your past AI symptom assessments, doctor verification notes, and upcoming specialist appointments securely.
+            </p>
+            <div class="d-flex justify-content-center gap-3 flex-wrap">
+                <a href="login" class="btn btn-analyze px-4 rounded-pill">Sign In</a>
+                <a href="register" class="btn btn-outline-secondary px-4 rounded-pill fw-semibold">Create Account</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Executive Header -->
+        <div class="hero-banner mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="badge bg-white text-dark fw-bold px-3 py-2 rounded-pill mb-2">
+                        Personal Health Record
+                    </span>
+                    <h1 class="fw-bold mb-1 fs-2">
+                        My Reports &amp; Assessment History
+                    </h1>
+                    <p class="mb-0 opacity-90">
+                        Signed in as <strong>@AuthSession.CurrentUser.FullName</strong> (@AuthSession.CurrentUser.Email)
+                    </p>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="/triage" class="btn btn-light fw-bold rounded-pill px-4">+ New Symptom Check</a>
+                    <button class="btn btn-outline-light fw-semibold rounded-pill px-3" @onclick="LoadHistoryAsync">Refresh</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="kpi-tile" style="border-top: 4px solid #0d9488;">
+                    <div class="text-muted small fw-semibold">Total Assessments</div>
+                    <div class="fs-2 fw-bold text-dark">@assessments.Count</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="kpi-tile" style="border-top: 4px solid #dc2626;">
+                    <div class="text-muted small fw-semibold">Emergency Flags</div>
+                    <div class="fs-2 fw-bold text-danger">@assessments.Count(a => a.UrgencyLevel.Equals("Emergency", StringComparison.OrdinalIgnoreCase))</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="kpi-tile" style="border-top: 4px solid #10b981;">
+                    <div class="text-muted small fw-semibold">Doctor Verified</div>
+                    <div class="fs-2 fw-bold text-success">@assessments.Count(a => a.IsDoctorVerifiedAccurate.HasValue)</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="kpi-tile" style="border-top: 4px solid #0284c7;">
+                    <div class="text-muted small fw-semibold">Upcoming Bookings</div>
+                    <div class="fs-2 fw-bold text-primary">@appointments.Count(a => a.Status == "Scheduled")</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <div class="btn-group rounded-pill shadow-sm bg-white p-1 border" role="group">
+                <button class="btn rounded-pill px-4 fw-semibold @(activeTab == "assessments" ? "btn-dark" : "btn-white text-muted")"
+                        @onclick='() => activeTab = "assessments"'>
+                    🩺 Past AI Assessments (@assessments.Count)
+                </button>
+                <button class="btn rounded-pill px-4 fw-semibold @(activeTab == "appointments" ? "btn-dark" : "btn-white text-muted")"
+                        @onclick='() => activeTab = "appointments"'>
+                    📅 My Appointments (@appointments.Count)
+                </button>
+            </div>
+
+            @if (activeTab == "assessments")
+            {
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var level in new[] { "All", "Emergency", "Moderate", "Low" })
+                    {
+                        <button class="btn btn-sm rounded-pill px-3 fw-semibold @(urgencyFilter == level ? "btn-success" : "btn-outline-secondary")"
+                                @onclick="() => urgencyFilter = level">
+                            @level
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger rounded-4">@errorMessage</div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-success"></div>
+                <p class="text-muted mt-2">Loading your clinical records...</p>
+            </div>
+        }
+        else if (activeTab == "assessments")
+        {
+            var filtered = urgencyFilter == "All"
+                ? assessments
+                : assessments.Where(a => a.UrgencyLevel.Equals(urgencyFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            @if (filtered.Count == 0)
+            {
+                <div class="pro-card p-5 text-center">
+                    <div class="fs-2 mb-2">📂</div>
+                    <h5 class="fw-bold">No assessments found</h5>
+                    <p class="text-muted mb-3">Start your first AI symptom check on the Patient Triage Portal.</p>
+                    <a href="/triage" class="btn btn-analyze px-4 rounded-pill">Start Triage</a>
+                </div>
+            }
+            else
+            {
+                @foreach (var item in filtered)
+                {
+                    <div class="pro-card p-4 mb-3">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                            <div>
+                                <span class="badge bg-dark rounded-pill me-2">#@item.AssessmentId</span>
+                                <span class="small text-muted fw-semibold">@item.CreatedAt.ToLocalTime().ToString("ddd, MMM d, yyyy • h:mm tt")</span>
+                            </div>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <span class="badge rounded-pill px-3 py-2 @GetUrgencyBadge(item.UrgencyLevel)">
+                                    Urgency: @item.UrgencyLevel
+                                </span>
+                                @if (item.IsDoctorVerifiedAccurate.HasValue)
+                                {
+                                    <span class="badge rounded-pill px-3 py-2 @(item.IsDoctorVerifiedAccurate == true ? "bg-success" : "bg-danger")">
+                                        @(item.IsDoctorVerifiedAccurate == true ? "✓ Doctor Verified" : "⚠ Flagged by Doctor")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill px-3 py-2 bg-light text-secondary border">Pending Review</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="small text-muted fw-semibold">Reported Symptoms</div>
+                            <div class="fw-semibold text-dark fs-6">@item.SymptomsInput</div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 h-100" style="background: #f0f9ff; border: 1px solid #bae6fd;">
+                                    <div class="small fw-bold text-dark mb-1">📋 Possible Conditions</div>
+                                    <ul class="mb-0 small">
+                                        @foreach (var c in item.PossibleConditions)
+                                        {
+                                            <li>@c</li>
+                                        }
+                                    </ul>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 rounded-3 h-100" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+                                    <div class="small fw-bold text-dark mb-1">💊 Precautions &amp; Referred Specialty</div>
+                                    <div class="badge bg-white text-dark border rounded-pill mb-2">👨‍⚕️ @item.RecommendedSpecialization</div>
+                                    <ul class="mb-0 small">
+                                        @foreach (var r in item.GeneralRemedies)
+                                        {
+                                            <li>@r</li>
+                                        }
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(item.DoctorFinalDiagnosis) || !string.IsNullOrWhiteSpace(item.DoctorNotes))
+                        {
+                            <div class="p-3 rounded-3 mb-2" style="background: #f8fafc; border-left: 4px solid #0d9488;">
+                                <div class="small fw-bold text-dark">👨‍⚕️ Physician Feedback</div>
+                                @if (!string.IsNullOrWhiteSpace(item.DoctorFinalDiagnosis))
+                                {
+                                    <div class="small"><strong>Final Diagnosis:</strong> @item.DoctorFinalDiagnosis</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.DoctorNotes))
+                                {
+                                    <div class="small text-muted">@item.DoctorNotes</div>
+                                }
+                            </div>
+                        }
+
+                        @if (item.LinkedAppointmentId.HasValue)
+                        {
+                            <div class="small text-success fw-semibold mt-2">
+                                📅 Linked Booking #@item.LinkedAppointmentId with <strong>@item.LinkedDoctorName</strong> on @item.LinkedAppointmentDate?.ToString("MMM d, yyyy") (@item.LinkedAppointmentStatus)
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        }
+        else
+        {
+            @if (appointments.Count == 0)
+            {
+                <div class="pro-card p-5 text-center">
+                    <div class="fs-2 mb-2">📅</div>
+                    <h5 class="fw-bold">No appointments booked yet</h5>
+                    <p class="text-muted mb-3">Complete a symptom assessment to get matched with a specialist.</p>
+                    <a href="/doctors" class="btn btn-analyze px-4 rounded-pill">Find a Specialist</a>
+                </div>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var appt in appointments)
+                    {
+                        <div class="col-md-6">
+                            <div class="pro-card p-4 h-100">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge bg-dark rounded-pill">Appointment #@appt.AppointmentId</span>
+                                    <span class="badge rounded-pill px-3 py-1 @GetStatusBadge(appt.Status)">@appt.Status</span>
+                                </div>
+                                <h5 class="fw-bold mb-1">@appt.DoctorName</h5>
+                                <div class="badge bg-info-subtle text-dark border rounded-pill mb-2">@appt.SpecializationName</div>
+                                <div class="small text-muted mb-2">
+                                    📅 @appt.AppointmentDate.ToString("ddd, MMM d, yyyy") &nbsp;|&nbsp; ⏰ @appt.TimeSlot
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(appt.SymptomsSummary))
+                                {
+                                    <div class="small p-2 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                        <strong>Attached Triage:</strong> @appt.SymptomsSummary
+                                    </div>
+                                }
+                                @if (appt.Status == "Scheduled")
+                                {
+                                    <button class="btn btn-sm btn-outline-danger rounded-pill px-3"
+                                            @onclick="() => CancelBooking(appt.AppointmentId)">
+                                        Cancel Appointment
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    private List<PatientAssessmentHistoryDto> assessments = new();
+    private List<PatientAppointmentDto> appointments = new();
+    private string activeTab = "assessments";
+    private string urgencyFilter = "All";
+    private bool isLoading;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthSession.IsAuthenticated)
+        {
+            await LoadHistoryAsync();
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        if (AuthSession.CurrentUser == null) return;
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var patientId = AuthSession.CurrentUser.UserId;
+            var t1 = Http.GetFromJsonAsync<List<PatientAssessmentHistoryDto>>($"api/triage/history/{patientId}");
+            var t2 = Http.GetFromJsonAsync<List<PatientAppointmentDto>>($"api/clinic/my-appointments/{patientId}");
+            await Task.WhenAll(t1, t2);
+            assessments = t1.Result ?? new();
+            appointments = t2.Result ?? new();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Unable to load your history: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CancelBooking(int appointmentId)
+    {
+        try
+        {
+            AuthSession.AttachToken(Http);
+            var resp = await Http.PatchAsync($"api/clinic/appointments/{appointmentId}/cancel", null);
+            if (resp.IsSuccessStatusCode)
+            {
+                await LoadHistoryAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Cancel failed: {ex.Message}";
+        }
+    }
+
+    private static string GetUrgencyBadge(string urgency) => urgency.ToLowerInvariant() switch
+    {
+        "emergency" => "bg-danger text-white",
+        "high" => "bg-warning text-dark",
+        "moderate" => "bg-info text-dark",
+        _ => "bg-success text-white"
+    };
+
+    private static string GetStatusBadge(string status) => status switch
+    {
+        "Completed" => "bg-success text-white",
+        "Cancelled" => "bg-secondary text-white",
+        _ => "bg-primary text-white"
+    };
+}

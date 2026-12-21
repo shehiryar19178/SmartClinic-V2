@@ -484,3 +484,8 @@ $RECYCLE.BIN/
 *.db
 *.db-shm
 *.db-wal
+
+SmartClinic.Web_OLD_BACKUP/
+bin/
+obj/
+.vs/

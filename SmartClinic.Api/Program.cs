@@ -51,6 +51,17 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.EnsureCreated();
+    if (!db.Users.Any(u => u.Email == "admin@smartclinic.com"))
+    {
+        db.Users.Add(new SmartClinic.Shared.Models.User
+        {
+            FullName = "Clinical Operations Admin",
+            Email = "admin@smartclinic.com",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Admin@123"),
+            Role = "Admin"
+        });
+        db.SaveChanges();
+    }
 }
 
 if (app.Environment.IsDevelopment())

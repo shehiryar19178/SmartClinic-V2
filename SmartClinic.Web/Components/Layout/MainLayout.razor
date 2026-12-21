@@ -1,22 +1,290 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
+@using SmartClinic.Web.Services
+@using SmartClinic.Shared.DTOs
+@inject AuthSessionService AuthSession
+@inject LanguageService Lang
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject HttpClient Http
+@implements IDisposable
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<div class="d-flex flex-column min-vh-100">
+    <nav class="sc-navbar px-3 px-lg-4">
+        <div class="container-xl">
+            <div class="d-flex align-items-center justify-content-between" style="min-height:72px;">
+                <!-- Brand -->
+                <a class="navbar-brand d-flex align-items-center gap-2 text-dark fw-bold fs-5 me-3" href="/" @onclick="CloseMobileNav">
+                    <span class="sc-brand-icon">+</span>
+                    <span>SmartClinic <span style="color:#0d9488;">AI</span></span>
+                </a>
 
-    <main>
-        <div class="top-row px-4 d-flex justify-content-between align-items-center bg-white border-bottom shadow-sm" style="height: 62px;">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold">
-                    ● AI Triage Engine Online
-                </span>
+                <!-- Desktop Links -->
+                <div class="d-none d-lg-flex align-items-center gap-1 me-auto">
+                    <NavLink class="nav-link sc-nav-link" href="/" Match="NavLinkMatch.All">@Lang.T("nav_home")</NavLink>
+                    <NavLink class="nav-link sc-nav-link" href="/doctors">@Lang.T("nav_doctors")</NavLink>
+                    <NavLink class="nav-link sc-nav-link" href="/triage">@Lang.T("nav_triage")</NavLink>
+                    <NavLink class="nav-link sc-nav-link" href="/pricing">@Lang.T("nav_pricing")</NavLink>
+                    <NavLink class="nav-link sc-nav-link" href="/help">@Lang.T("nav_help")</NavLink>
+
+                    @if (AuthSession.IsPatient)
+                    {
+                        <NavLink class="nav-link sc-nav-link" href="/my-reports">@Lang.T("nav_reports")</NavLink>
+                    }
+                    @if (AuthSession.IsDoctor)
+                    {
+                        <NavLink class="nav-link sc-nav-link" href="/doctor-dashboard">@Lang.T("nav_doctor_portal")</NavLink>
+                    }
+                    @if (AuthSession.IsAdmin)
+                    {
+                        <NavLink class="nav-link sc-nav-link" href="/admin">@Lang.T("nav_admin")</NavLink>
+                    }
+                </div>
+
+                <!-- Right Utility Controls (Always crisp on Desktop & Mobile) -->
+                <div class="d-flex align-items-center gap-2">
+                    <button class="sc-lang-btn" title="Switch Language (English / Urdu)" @onclick="ToggleLanguageAsync">
+                        @(Lang.IsUrdu ? "English" : "اردو")
+                    </button>
+                    <button class="btn sc-btn-outline btn-sm px-2 py-2" title="Toggle Dark/Light Theme" @onclick="ToggleThemeAsync">
+                        @(isDark ? "☀️" : "🌙")
+                    </button>
+
+                    @if (AuthSession.IsAuthenticated && AuthSession.CurrentUser != null)
+                    {
+                        <div class="position-relative">
+                            <button class="btn sc-btn-outline btn-sm px-2 py-2 position-relative" title="Notifications" @onclick="ToggleNotificationsAsync">
+                                🔔
+                                @if (unreadCount > 0)
+                                {
+                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size:0.65rem;">@unreadCount</span>
+                                }
+                            </button>
+                            @if (showNotifications)
+                            {
+                                <div class="sc-card p-3 shadow-lg position-absolute end-0 mt-2" style="width:310px; max-width:90vw; z-index:2000;">
+                                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                                        <span class="fw-bold small">Notifications</span>
+                                        @if (unreadCount > 0)
+                                        {
+                                            <button class="btn btn-link btn-sm p-0 small" @onclick="MarkAllReadAsync">Mark all read</button>
+                                        }
+                                    </div>
+                                    @if (notifications.Count == 0)
+                                    {
+                                        <div class="small text-muted py-2 text-center">No notifications yet.</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex flex-column gap-2" style="max-height:260px; overflow-y:auto;">
+                                            @foreach (var n in notifications)
+                                            {
+                                                <div class="p-2 rounded-3 small @(n.IsRead ? "bg-light" : "border border-success bg-success-subtle")">
+                                                    <div class="fw-bold">@n.Title</div>
+                                                    <div class="text-muted">@n.Message</div>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <a class="btn sc-btn-outline btn-sm px-2 py-2 d-none d-sm-inline-flex" title="Account & Security" href="/profile">⚙️</a>
+                        <button class="btn sc-btn-outline btn-sm px-3 d-none d-lg-inline-flex" @onclick="HandleLogout">@Lang.T("nav_logout")</button>
+                    }
+                    else
+                    {
+                        <a class="btn sc-btn-outline btn-sm px-3 py-2 d-none d-lg-inline-flex" href="/login">@Lang.T("nav_signin")</a>
+                        <a class="btn sc-btn-primary btn-sm px-3 py-2 d-none d-lg-inline-flex" href="/register">@Lang.T("nav_get_started")</a>
+                    }
+
+                    <!-- Mobile / Tablet Hamburger Toggle (☰) -->
+                    <button class="btn sc-btn-outline btn-sm px-3 py-2 d-lg-none fw-bold fs-5"
+                            aria-label="Toggle Menu"
+                            @onclick="() => mobileMenuOpen = !mobileMenuOpen">
+                        @(mobileMenuOpen ? "✕" : "☰")
+                    </button>
+                </div>
             </div>
-            <span class="text-secondary small fw-semibold">Smart Clinic Healthcare System</span>
-        </div>
 
-        <article class="content px-4 py-3">
-            @Body
-        </article>
+            <!-- Collapsible Mobile Drawer -->
+            @if (mobileMenuOpen)
+            {
+                <div class="d-lg-none pb-3 pt-2 border-top sc-mobile-drawer">
+                    <div class="d-flex flex-column gap-1">
+                        <NavLink class="nav-link sc-nav-link" href="/" Match="NavLinkMatch.All" @onclick="CloseMobileNav">@Lang.T("nav_home")</NavLink>
+                        <NavLink class="nav-link sc-nav-link" href="/doctors" @onclick="CloseMobileNav">@Lang.T("nav_doctors")</NavLink>
+                        <NavLink class="nav-link sc-nav-link" href="/triage" @onclick="CloseMobileNav">@Lang.T("nav_triage")</NavLink>
+                        <NavLink class="nav-link sc-nav-link" href="/pricing" @onclick="CloseMobileNav">@Lang.T("nav_pricing")</NavLink>
+                        <NavLink class="nav-link sc-nav-link" href="/help" @onclick="CloseMobileNav">@Lang.T("nav_help")</NavLink>
+
+                        @if (AuthSession.IsPatient)
+                        {
+                            <NavLink class="nav-link sc-nav-link" href="/my-reports" @onclick="CloseMobileNav">@Lang.T("nav_reports")</NavLink>
+                        }
+                        @if (AuthSession.IsDoctor)
+                        {
+                            <NavLink class="nav-link sc-nav-link" href="/doctor-dashboard" @onclick="CloseMobileNav">@Lang.T("nav_doctor_portal")</NavLink>
+                        }
+                        @if (AuthSession.IsAdmin)
+                        {
+                            <NavLink class="nav-link sc-nav-link" href="/admin" @onclick="CloseMobileNav">@Lang.T("nav_admin")</NavLink>
+                        }
+
+                        <hr class="my-2" />
+
+                        @if (AuthSession.IsAuthenticated && AuthSession.CurrentUser != null)
+                        {
+                            <div class="px-3 py-1 small text-muted">
+                                Signed in as <strong>@AuthSession.CurrentUser.FullName</strong> (@AuthSession.CurrentUser.Role)
+                            </div>
+                            <a class="nav-link sc-nav-link" href="/profile" @onclick="CloseMobileNav">⚙️ Account &amp; Security</a>
+                            <button class="btn sc-btn-outline w-100 mt-1" @onclick="HandleLogout">@Lang.T("nav_logout")</button>
+                        }
+                        else
+                        {
+                            <div class="d-grid gap-2 mt-1">
+                                <a class="btn sc-btn-outline" href="/login" @onclick="CloseMobileNav">@Lang.T("nav_signin")</a>
+                                <a class="btn sc-btn-primary" href="/register" @onclick="CloseMobileNav">@Lang.T("nav_get_started")</a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </nav>
+
+    <main class="flex-grow-1">
+        @Body
     </main>
+
+    <footer class="sc-footer">
+        <div class="container-xl">
+            <div class="row g-4 pb-4 border-bottom border-secondary border-opacity-25">
+                <div class="col-lg-4">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="sc-brand-icon">+</span>
+                        <span class="fw-bold fs-4 text-white">SmartClinic <span style="color:#5eead4;">AI</span></span>
+                    </div>
+                    <p class="small mb-3" style="color:#94a3b8;">
+                        AI-assisted symptom triage, PMDC-verified doctor discovery, secure medical records, and transparent clinical auditing.
+                    </p>
+                    <span class="badge rounded-pill bg-success bg-opacity-25 text-success border border-success border-opacity-50 px-3 py-2">
+                        <span class="pulse-dot me-1"></span> OWASP Top 10 Hardened
+                    </span>
+                </div>
+                <div class="col-6 col-lg-2">
+                    <h6 class="text-white fw-bold mb-3">@Lang.T("nav_home")</h6>
+                    <ul class="list-unstyled small d-flex flex-column gap-2">
+                        <li><a href="/">@Lang.T("nav_home")</a></li>
+                        <li><a href="/doctors">@Lang.T("nav_doctors")</a></li>
+                        <li><a href="/triage">@Lang.T("nav_triage")</a></li>
+                        <li><a href="/pricing">@Lang.T("nav_pricing")</a></li>
+                    </ul>
+                </div>
+                <div class="col-6 col-lg-3">
+                    <h6 class="text-white fw-bold mb-3">Professionals</h6>
+                    <ul class="list-unstyled small d-flex flex-column gap-2">
+                        <li><a href="/register">@Lang.T("apply_doctor")</a></li>
+                        <li><a href="/doctor-dashboard">@Lang.T("nav_doctor_portal")</a></li>
+                        <li><a href="/admin">@Lang.T("nav_admin")</a></li>
+                        <li><a href="/help">@Lang.T("nav_help")</a></li>
+                    </ul>
+                </div>
+                <div class="col-lg-3">
+                    <h6 class="text-white fw-bold mb-3">Emergency &amp; Support</h6>
+                    <p class="small mb-2" style="color:#94a3b8;">
+                        Pakistan: <strong>1122</strong> · USA: <strong>911</strong> · UK: <strong>999</strong>
+                    </p>
+                    <p class="small mb-0" style="color:#94a3b8;">Support: support@smartclinic.ai</p>
+                </div>
+            </div>
+            <div class="pt-3 d-flex flex-wrap justify-content-between align-items-center small" style="color:#64748b;">
+                <span>© 2026 SmartClinic AI — Final Year Project (.NET 10)</span>
+                <span>EN / اردو · Responsive · OWASP Top 10 · Stripe Ready</span>
+            </div>
+        </div>
+    </footer>
 </div>
+
+@code {
+    private bool isDark;
+    private bool mobileMenuOpen;
+    private bool showNotifications;
+    private List<NotificationDto> notifications = new();
+    private int unreadCount => notifications.Count(n => !n.IsRead);
+
+    protected override void OnInitialized()
+    {
+        AuthSession.OnChange += StateHasChanged;
+        Lang.OnChange += StateHasChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var saved = await JS.InvokeAsync<string>("smartClinic.getSavedLanguage");
+                if (saved == "ur" && !Lang.IsUrdu)
+                {
+                    Lang.SetLanguage("ur");
+                }
+            }
+            catch { }
+        }
+    }
+
+    private void CloseMobileNav() => mobileMenuOpen = false;
+
+    private async Task ToggleLanguageAsync()
+    {
+        Lang.Toggle();
+        await JS.InvokeVoidAsync("smartClinic.setLanguage", Lang.Code);
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        var theme = await JS.InvokeAsync<string>("smartClinic.toggleTheme");
+        isDark = theme == "dark";
+    }
+
+    private async Task ToggleNotificationsAsync()
+    {
+        showNotifications = !showNotifications;
+        if (showNotifications && AuthSession.IsAuthenticated)
+        {
+            try
+            {
+                AuthSession.AttachToken(Http);
+                notifications = await Http.GetFromJsonAsync<List<NotificationDto>>("api/notifications") ?? new();
+            }
+            catch { }
+        }
+    }
+
+    private async Task MarkAllReadAsync()
+    {
+        try
+        {
+            AuthSession.AttachToken(Http);
+            await Http.PatchAsync("api/notifications/mark-all-read", null);
+            foreach (var n in notifications) n.IsRead = true;
+        }
+        catch { }
+    }
+
+    private void HandleLogout()
+    {
+        mobileMenuOpen = false;
+        showNotifications = false;
+        AuthSession.Logout();
+        Nav.NavigateTo("/");
+    }
+
+    public void Dispose()
+    {
+        AuthSession.OnChange -= StateHasChanged;
+        Lang.OnChange -= StateHasChanged;
+    }
+}
